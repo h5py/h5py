@@ -318,3 +318,39 @@ class TestWriteException(BaseAttrs):
             self.f.attrs["x"] = s
         with self.assertRaises(KeyError):
             self.f.attrs["x"]
+
+
+def test_modify_array_dtype(writable_file):
+    attrs = writable_file.create_dataset('data', (1,), dtype='f4').attrs
+    dtype = np.dtype((np.float64, (3,)))
+    attrs.create('position', np.array([[1, 2, 3]]), dtype=dtype)
+
+    value = attrs['position'].astype(np.float32) + 3
+    attrs.modify('position', value)
+    np.testing.assert_array_equal(attrs['position'], [[4, 5, 6]])
+
+    attrs.modify('position', [[7, 8, 9]])
+    np.testing.assert_array_equal(attrs['position'], [[7, 8, 9]])
+
+    with np.testing.assert_raises(TypeError):
+        attrs.modify('position', value.T)
+
+    attr = attrs.get_id('position')
+    assert attr.dtype == dtype
+    assert attr.shape == (1,)
+    np.testing.assert_array_equal(attrs['position'], [[7, 8, 9]])
+
+
+def test_modify_nested_array_dtype(writable_file):
+    inner = h5t.array_create(h5t.NATIVE_INT32, (3,))
+    outer = h5t.array_create(inner, (2,))
+    space = h5s.create(h5s.SCALAR)
+    h5a.create(writable_file.id, b'nested', outer, space).close()
+
+    value = np.arange(6, dtype=np.int32).reshape(2, 3)
+    writable_file.attrs.modify('nested', value)
+
+    attr = writable_file.attrs.get_id('nested')
+    assert attr.get_type() == outer
+    assert attr.shape == ()
+    np.testing.assert_array_equal(writable_file.attrs['nested'], value)
