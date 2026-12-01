@@ -9,6 +9,7 @@
 import sys
 import shlex
 from importlib.util import find_spec
+from pathlib import Path
 from subprocess import call
 
 def run_tests(args=''):
@@ -16,6 +17,8 @@ def run_tests(args=''):
         print("Tests require pytest, pytest not installed")
         return 1
 
-    cli = [sys.executable, "-m", "pytest", "--pyargs", "h5py"]
+    # Give pytest a directory so it loads our conftest before parsing options.
+    package_dir = Path(__file__).parents[1]
+    cli = [sys.executable, "-m", "pytest", "--pyargs", str(package_dir)]
     cli.extend(shlex.split(args))
     return call(cli)
