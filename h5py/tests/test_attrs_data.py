@@ -321,7 +321,7 @@ class TestWriteException(BaseAttrs):
 
 
 def test_modify_array_dtype(writable_file):
-    attrs = writable_file.create_dataset('data', (1,), dtype='f4').attrs
+    attrs = writable_file.create_dataset(None, (1,), dtype='f4').attrs
     dtype = np.dtype((np.float64, (3,)))
     attrs.create('position', np.array([[1, 2, 3]]), dtype=dtype)
 
@@ -342,15 +342,16 @@ def test_modify_array_dtype(writable_file):
 
 
 def test_modify_nested_array_dtype(writable_file):
+    group = writable_file.create_group(None)
     inner = h5t.array_create(h5t.NATIVE_INT32, (3,))
     outer = h5t.array_create(inner, (2,))
     space = h5s.create(h5s.SCALAR)
-    h5a.create(writable_file.id, b'nested', outer, space).close()
+    h5a.create(group.id, b'nested', outer, space).close()
 
     value = np.arange(6, dtype=np.int32).reshape(2, 3)
-    writable_file.attrs.modify('nested', value)
+    group.attrs.modify('nested', value)
 
-    attr = writable_file.attrs.get_id('nested')
+    attr = group.attrs.get_id('nested')
     assert attr.get_type() == outer
     assert attr.shape == ()
-    np.testing.assert_array_equal(writable_file.attrs['nested'], value)
+    np.testing.assert_array_equal(group.attrs['nested'], value)
