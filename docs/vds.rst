@@ -67,8 +67,10 @@ This is an extract from the ``vds_simple.py`` example in the examples folder.
 HDF5 virtual dataset mappings support hyperslab selections. A boolean
 mask with the same shape as the source dataset can select individual
 points, which cannot be mapped into a virtual dataset. For a 1D source,
-you can instead use a sorted list of selected indices. For example, to
-map elements 0, 2 and 5 of a six-element source::
+you can instead use strictly increasing indices without duplicates.
+For a 1D boolean mask, ``numpy.flatnonzero(mask)`` returns the selected
+indices in this order. For example, to map elements 0, 2 and 5 of a
+six-element source::
 
     selected = [0, 2, 5]
     layout = h5py.VirtualLayout(shape=(len(selected),), dtype='i4')
