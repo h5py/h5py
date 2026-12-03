@@ -64,6 +64,17 @@ together four 1D datasets from separate files into a 2D dataset::
 
 This is an extract from the ``vds_simple.py`` example in the examples folder.
 
+HDF5 virtual dataset mappings support hyperslab selections. A boolean
+mask with the same shape as the source dataset can select individual
+points, which cannot be mapped into a virtual dataset. For a 1D source,
+you can instead use a sorted list of selected indices. For example, to
+map elements 0, 2 and 5 of a six-element source::
+
+    selected = [0, 2, 5]
+    layout = h5py.VirtualLayout(shape=(len(selected),), dtype='i4')
+    source = h5py.VirtualSource('source.h5', 'data', shape=(6,))
+    layout[:] = source[selected]
+
 .. note::
 
    Slices up to ``h5py.h5s.UNLIMITED`` can be used to create an unlimited selection
