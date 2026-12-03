@@ -184,6 +184,13 @@ h5py tries to map the error codes from hdf5 to the corresponding
 not consider the error codes to be public API so we can not guarantee
 type stability of the exceptions raised.
 
+An ``OSError`` can report either a system error or a failure detected by
+HDF5, such as opening a file that lacks an HDF5 signature. If the HDF5
+error stack contains an operating system error number, h5py can expose
+that number as ``OSError.errno`` and Python may choose a subclass such as
+``FileNotFoundError``. An ``errno`` of ``None`` means that no system error
+number was available to h5py.
+
 Development
 -----------
 
