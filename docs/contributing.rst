@@ -335,7 +335,7 @@ If the tests pass, the feature is ready for a pull request.
 Adding a function only available in certain versions of HDF5
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-At the moment, h5py must be compatible with HDF5 back to version 1.10.4.
+At the moment, h5py must be compatible with HDF5 back to version 1.10.7.
 But it's possible to conditionally
 include functions which only appear in newer versions of HDF5.  It's also
 possible to mark functions which require Parallel HDF5.  For example, the
