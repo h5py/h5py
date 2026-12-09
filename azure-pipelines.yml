@@ -132,27 +132,27 @@ jobs:
     # -deps-pre : test pre-release versions of (python) dependencies)
     #
     # 64 bit - HDF5 1.10
-      py311-hdf5110:
-        python.version: '3.11'
+      py312-hdf5110:
+        python.version: '3.12'
         python.architecture: 'x64'
-        TOXENV: py311-test-deps,py311-test-mindeps,py311-test-deps-pre
+        TOXENV: py312-test-deps,py311-test-mindeps,py311-test-deps-pre
         HDF5_VERSION: 1.10.7
         HDF5_DIR: $(HDF5_CACHE_DIR)/$(HDF5_VERSION)
         H5PY_ENFORCE_COVERAGE: yes
     # 64 bit - HDF5 1.12
     # Fewer combinations here; test_windows_wheels also tests HDF5 1.12
-      py311-hdf5112:
-        python.version: '3.11'
+      py312-hdf5112:
+        python.version: '3.12'
         python.architecture: 'x64'
-        TOXENV: py311-test-deps
+        TOXENV: py312-test-deps
         HDF5_VERSION: 1.12.1
         HDF5_DIR: $(HDF5_CACHE_DIR)/$(HDF5_VERSION)
         H5PY_ENFORCE_COVERAGE: yes
     # 64 bit - HDF5 1.14
-      py311-hdf5114:
-        python.version: '3.11'
+      py312-hdf5114:
+        python.version: '3.12'
         python.architecture: 'x64'
-        TOXENV: py311-test-deps
+        TOXENV: py312-test-deps
         HDF5_VERSION: 1.14.6
         HDF5_DIR: $(HDF5_CACHE_DIR)/$(HDF5_VERSION)
         H5PY_ENFORCE_COVERAGE: yes
