@@ -246,9 +246,7 @@ def test_get_filter_many_values():
     dcpl.set_filter(h5z.FILTER_DEFLATE, h5z.FLAG_OPTIONAL, values)
 
     _, _, got, _ = dcpl.get_filter(0)
-    assert len(got) <= 256
-    assert got == values[:len(got)]
+    assert got == values[:256]
 
     _, got_by_id, _ = dcpl.get_filter_by_id(h5z.FILTER_DEFLATE)
-    assert len(got_by_id) <= 256
-    assert got_by_id == values[:len(got_by_id)]
+    assert got_by_id == values[:256]
