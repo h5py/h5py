@@ -221,16 +221,29 @@ cdef class ObjectID:
     # so they remain available during shutdown.
     def _close(self, _phil=_phil, warn=warnings.warn, debug_message="CLOSE -"):
         """ Manually close this object. """
+        cdef int rc
         with _phil:
             ### {{if OBJECTS_DEBUG_ID}}
             print(f"{debug_message} {self._pyid} HDF5 id {self.id}")
             ### {{endif}}
             if is_h5py_obj_valid(self) and (not self.locked):
-                if H5Idec_ref(self.id) < 0:
-                    warn(
-                        f"Reference counting issue with HDF5 id {self.id}"
-                    )
-            self.id = 0
+                try:
+                    if H5Iget_type(self.id) == H5I_DATASET and H5Iget_ref(self.id) == 1:
+                        # H5Dclose removes the ID even when flushing fails,
+                        # whereas H5Idec_ref leaves a dangling ID (HDFGroup/hdf5#6601).
+                        rc = H5Dclose(self.id)
+                    else:
+                        rc = H5Idec_ref(self.id)
+                    if rc < 0:
+                        warn(
+                            f"Reference counting issue with HDF5 id {self.id}"
+                        )
+                except:
+                    if not H5Iis_valid(self.id):
+                        self.id = 0
+                    raise
+            if not self.locked:
+                self.id = 0
 
     def close(self):
         """ Close this identifier. """

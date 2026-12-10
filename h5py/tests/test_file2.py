@@ -19,8 +19,17 @@ from .common import ut, TestCase, make_name
 
 import pytest
 import io
+import pathlib
+import signal
+import subprocess
+import sys
 import tempfile
 import os
+
+try:
+    import resource
+except ImportError:
+    resource = None
 
 
 def nfiles():
@@ -335,3 +344,102 @@ class TestFileMetaBlockSize(TestCase):
             self.assertGreaterEqual(f["test"].id.get_offset(), meta_block_size)
             # Default meta_block_size is 2048. This should fail if meta_block_size is not set.
             self.assertLess(f["test"].id.get_offset(), meta_block_size*2)
+
+
+_DATASET_CLOSE_FLUSH_ERROR_PROBE = """\
+import copy
+import gc
+import resource
+import signal
+import sys
+import numpy as np
+import h5py
+
+case, path = sys.argv[1], sys.argv[2]
+f = h5py.File(path, "w")
+ds = f.create_dataset("x", shape=(400, 100), chunks=(64, 100), dtype="f8")
+ds[:] = np.arange(400 * 100, dtype="f8").reshape(400, 100)
+
+extra = None
+if case == "two_datasets":
+    extra = f.create_dataset("x2", shape=(400, 100), chunks=(64, 100), dtype="f8")
+    extra[:] = np.arange(400 * 100, dtype="f8").reshape(400, 100)
+elif case == "extra_ref":
+    extra = copy.copy(ds.id)
+
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+old_limit = resource.getrlimit(resource.RLIMIT_FSIZE)
+resource.setrlimit(resource.RLIMIT_FSIZE, (100_000, old_limit[1]))
+
+if case in ("file_close", "two_datasets", "extra_ref"):
+    try:
+        f.close()
+    except OSError:
+        pass
+    else:
+        raise AssertionError("Expected File.close() to raise OSError")
+    resource.setrlimit(resource.RLIMIT_FSIZE, old_limit)
+    if case == "file_close":
+        assert not ds.id.valid
+        assert ds.id.id == 0
+    elif case == "extra_ref":
+        assert not ds.id.valid and not extra.valid
+        assert ds.id.id == 0 and extra.id == 0
+    else:
+        assert not (ds.id.valid and extra.id.valid)
+    del ds, extra
+    gc.collect()
+    f.close()
+elif case == "dataset_id_close":
+    try:
+        ds.id.close()
+    except OSError:
+        pass
+    else:
+        raise AssertionError("Expected DatasetID.close() to raise OSError")
+    resource.setrlimit(resource.RLIMIT_FSIZE, old_limit)
+    assert not ds.id.valid
+    assert ds.id.id == 0
+    del ds
+    gc.collect()
+    f.close()
+elif case == "dataset_dealloc":
+    del ds
+    gc.collect()
+    assert h5py.h5f.get_obj_count(f.id, h5py.h5f.OBJ_DATASET) == 0
+    resource.setrlimit(resource.RLIMIT_FSIZE, old_limit)
+    f.close()
+else:
+    raise ValueError(f"Unknown case: {case}")
+
+print("OK")
+"""
+
+
+@pytest.mark.mpi_skip
+@pytest.mark.skipif(
+    resource is None or not hasattr(signal, "SIGXFSZ"),
+    reason="Requires POSIX RLIMIT_FSIZE and SIGXFSZ",
+)
+@pytest.mark.parametrize(
+    "case",
+    ["file_close", "dataset_id_close", "dataset_dealloc", "two_datasets", "extra_ref"],
+)
+def test_dataset_close_flush_error_no_segfault(case, tmp_path):
+    """Failed dataset flush during close must not leave a dangling ID that segfaults on GC."""
+    target = tmp_path / make_name("close_fail{}.h5")
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(
+        entry for entry in (str(pathlib.Path(h5py.__file__).parents[1]),
+                            env.get("PYTHONPATH", "")) if entry
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", _DATASET_CLOSE_FLUSH_ERROR_PROBE, case, str(target)],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+    )
+    assert proc.returncode >= 0, f"child process killed by signal {-proc.returncode}"
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    assert "OK" in proc.stdout
