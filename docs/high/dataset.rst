@@ -456,7 +456,7 @@ As empty datasets cannot be sliced, some methods of datasets such as
 Reference
 ---------
 
-.. class:: Dataset(identifier)
+.. class:: Dataset(bind)
 
     Dataset objects are typically created via :meth:`Group.create_dataset`,
     or by retrieving existing datasets from a file.  Call this constructor to
@@ -486,7 +486,7 @@ Reference
         ...     print("dataset inaccessible")
         dataset inaccessible
 
-    .. method:: read_direct(array, source_sel=None, dest_sel=None)
+    .. method:: read_direct(dest, source_sel=None, dest_sel=None)
 
         Read from an HDF5 dataset directly into a NumPy array, which can
         avoid making an intermediate copy as happens with slicing. The
