@@ -69,18 +69,21 @@ class BuildConfig:
         self.internal_threads = internal_threads
 
         impi_requested = os.environ.get('H5PY_IMPI') == 'ON'
-        if impi_requested and not self.mpi:
-            raise ValueError('H5PY_IMPI=ON requires HDF5_MPI=ON')
-        if impi_requested and not sys.platform.startswith('win'):
-            raise ValueError('H5PY_IMPI is only supported on Windows')
-        if impi_requested and os.environ.get('H5PY_MSMPI') == 'ON':
+        msmpi_requested = os.environ.get('H5PY_MSMPI') == 'ON'
+        for variable, requested in (('H5PY_IMPI', impi_requested),
+                                    ('H5PY_MSMPI', msmpi_requested)):
+            if requested and not self.mpi:
+                raise ValueError(f'{variable}=ON requires HDF5_MPI=ON')
+            if requested and not sys.platform.startswith('win'):
+                raise ValueError(f'{variable} is only supported on Windows')
+        if impi_requested and msmpi_requested:
             raise ValueError('H5PY_IMPI and H5PY_MSMPI cannot both be enabled')
         self.impi = impi_requested
         impi_root = os.environ.get('I_MPI_ROOT') if self.impi else None
         self.impi_inc_dirs = [op.join(impi_root, 'include')] if impi_root else []
         self.impi_lib_dirs = [op.join(impi_root, 'lib')] if impi_root else []
 
-        if self.mpi and os.environ.get('H5PY_MSMPI') == 'ON':
+        if msmpi_requested:
             self.msmpi = True
             self.msmpi_inc_dirs = os.environ.get('MSMPI_INC').split(';')
             import platform

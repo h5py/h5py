@@ -2,6 +2,7 @@ import copy
 import os
 import sys
 import types
+from unittest.mock import patch
 
 import pytest
 
@@ -10,7 +11,8 @@ from setup_configure import BuildConfig
 
 
 def config(mpi=True):
-    return BuildConfig([], [], [], (1, 14, 0), mpi, False, False)
+    with patch.dict(os.environ, {'HDF5_MPI': 'ON' if mpi else 'OFF'}):
+        return BuildConfig.from_env()
 
 
 @pytest.fixture(autouse=True)
@@ -18,6 +20,14 @@ def clean_mpi_env(monkeypatch):
     for name in ('H5PY_IMPI', 'H5PY_MSMPI', 'I_MPI_ROOT', 'MSMPI_INC',
                  'MSMPI_LIB64', 'MSMPI_LIB32'):
         monkeypatch.delenv(name, raising=False)
+    # Supply the HDF5 features explicitly so these build-setting tests do not
+    # depend on a locally installed HDF5 library.
+    monkeypatch.setenv('HDF5_VERSION', '1.14.0')
+    monkeypatch.setenv('H5PY_ROS3', '0')
+    monkeypatch.setenv('H5PY_DIRECT_VFD', '0')
+    monkeypatch.setenv('H5PY_INTERNAL_THREADS', '0')
+    monkeypatch.setattr(BuildConfig, '_find_hdf5_compiler_settings', lambda mpi: ([], [], []))
+    monkeypatch.setattr(setup_configure, 'HDF5LibWrapper', lambda dirs: object())
 
 
 def test_impi_search_paths_and_change_tracking(monkeypatch):
@@ -42,18 +52,38 @@ def test_impi_search_paths_and_change_tracking(monkeypatch):
     assert config().changed()
 
 
-def test_invalid_impi_selections(monkeypatch):
-    monkeypatch.setenv('H5PY_IMPI', 'ON')
+@pytest.mark.parametrize('variable', ['H5PY_IMPI', 'H5PY_MSMPI'])
+def test_invalid_windows_mpi_selections(monkeypatch, variable):
+    monkeypatch.setenv(variable, 'ON')
     monkeypatch.setattr(setup_configure.sys, 'platform', 'win32')
-    with pytest.raises(ValueError, match='HDF5_MPI'):
+    with pytest.raises(ValueError, match=f'{variable}=ON requires HDF5_MPI=ON'):
         config(mpi=False)
+    monkeypatch.setattr(setup_configure.sys, 'platform', 'linux')
+    with pytest.raises(ValueError, match=f'{variable} is only supported on Windows'):
+        config()
+
+
+def test_conflicting_windows_mpi_selections(monkeypatch):
+    monkeypatch.setattr(setup_configure.sys, 'platform', 'win32')
+    monkeypatch.setenv('H5PY_IMPI', 'ON')
     monkeypatch.setenv('H5PY_MSMPI', 'ON')
     with pytest.raises(ValueError, match='cannot both'):
         config()
-    monkeypatch.delenv('H5PY_MSMPI')
-    monkeypatch.setattr(setup_configure.sys, 'platform', 'linux')
-    with pytest.raises(ValueError, match='Windows'):
-        config()
+
+
+def test_msmpi_settings(monkeypatch):
+    monkeypatch.setattr(setup_configure.sys, 'platform', 'win32')
+    monkeypatch.setenv('H5PY_MSMPI', 'ON')
+    monkeypatch.setenv('MSMPI_INC', 'include1;include2')
+    monkeypatch.setenv('MSMPI_LIB64', 'lib64')
+    monkeypatch.setenv('MSMPI_LIB32', 'lib32')
+    selected = config()
+    assert selected.msmpi
+    assert selected.msmpi_inc_dirs == ['include1', 'include2']
+    assert selected.msmpi_lib_dirs == [
+        'lib64' if setup_configure.platform.architecture()[0] == '64bit' else 'lib32'
+    ]
+    assert not selected.impi
 
 
 def test_extension_settings_do_not_leak(monkeypatch):
