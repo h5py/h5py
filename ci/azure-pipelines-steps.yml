@@ -10,7 +10,7 @@ steps:
     # Increment the first number to clear the cache if you change something
     # not captured by the key, e.g. dependencies.
     ${{ if eq(parameters.platform, 'windows') }}:
-      key: 0 | HDF5 | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | "$(HDF5_VERSION)" | "$(HDF5_MPI)" | ci/get_hdf5_win.py
+      key: 0 | HDF5 | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | "$(HDF5_VERSION)" | "$(HDF5_MPI)" | "$(IMPI_VERSION)" | ci/get_hdf5_win.py
     ${{ if ne(parameters.platform, 'windows') }}:
       key: 0 | HDF5 | "$(Agent.OS)" | "$(Agent.OSArchitecture)" | "$(HDF5_VERSION)" | "$(HDF5_MPI)" | ci/get_hdf5_if_needed.sh
     path: $(HDF5_CACHE_DIR)
@@ -69,6 +69,14 @@ steps:
     pip install tox codecov
   displayName: 'Install pip dependencies'
 
+- ${{ if eq(parameters.platform, 'windows') }}:
+  - script: |
+      python -m pip install "impi-devel==$(IMPI_VERSION)" "impi-rt==$(IMPI_VERSION)" mpi4py numpy cython pkgconfig packaging setuptools wheel pytest pytest-mpi
+      if errorlevel 1 exit /b 1
+      python -c "import os, sys; p = os.path.join(sys.prefix, 'Library'); print('##vso[task.setvariable variable=I_MPI_ROOT]' + p); print('##vso[task.prependpath]' + os.path.join(p, 'bin'))"
+    displayName: 'Install Intel MPI and Python build dependencies'
+    condition: and(succeeded(), eq(variables['H5PY_IMPI'], 'ON'))
+
 - script: |
     python -m pip install uv
     uv python install 3.14t
@@ -99,6 +107,21 @@ steps:
 - script: |
     tox
   displayName: 'tox'
+  condition: and(succeeded(), ne(variables['H5PY_IMPI'], 'ON'))
+
+- ${{ if eq(parameters.platform, 'windows') }}:
+  - script: |
+      python -m pip install . --no-deps --no-build-isolation
+      if errorlevel 1 exit /b 1
+      python ci\fix_paths.py
+      if errorlevel 1 exit /b 1
+      python -m pytest -q tests\test_build_config.py
+      if errorlevel 1 exit /b 1
+      cd /d "$(Agent.TempDirectory)"
+      mpiexec -n 2 python "$(Build.SourcesDirectory)\ci\mpi_windows_smoke.py"
+      if errorlevel 1 exit /b 1
+    displayName: 'Build h5py and test Intel MPI'
+    condition: and(succeeded(), eq(variables['H5PY_IMPI'], 'ON'))
 
 - task: PythonScript@0
   inputs:
