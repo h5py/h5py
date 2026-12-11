@@ -443,3 +443,105 @@ def test_dataset_close_flush_error_no_segfault(case, tmp_path):
     assert proc.returncode >= 0, f"child process killed by signal {-proc.returncode}"
     assert proc.returncode == 0, proc.stderr[-2000:]
     assert "OK" in proc.stdout
+
+
+_DATASET_CLOSE_FLUSH_ERROR_FILEOBJ_PROBE = """\
+import copy
+import gc
+import io
+import sys
+import numpy as np
+import h5py
+
+
+class LimitedBytesIO(io.BytesIO):
+    def __init__(self, limit):
+        super().__init__()
+        self.limit = limit
+
+    def write(self, data):
+        if self.limit is not None and self.tell() + len(data) > self.limit:
+            raise OSError(27, "File too large (simulated EFBIG)")
+        return super().write(data)
+
+
+case = sys.argv[1]
+bio = LimitedBytesIO(100_000)
+f = h5py.File(bio, "w")
+ds = f.create_dataset("x", shape=(400, 100), chunks=(64, 100), dtype="f8")
+ds[:] = np.arange(400 * 100, dtype="f8").reshape(400, 100)
+
+extra = None
+if case == "two_datasets":
+    extra = f.create_dataset("x2", shape=(400, 100), chunks=(64, 100), dtype="f8")
+    extra[:] = np.arange(400 * 100, dtype="f8").reshape(400, 100)
+elif case == "extra_ref":
+    extra = copy.copy(ds.id)
+
+if case in ("file_close", "two_datasets", "extra_ref"):
+    try:
+        f.close()
+    except OSError:
+        pass
+    else:
+        raise AssertionError("Expected File.close() to raise OSError")
+    bio.limit = None
+    if case == "file_close":
+        assert not ds.id.valid
+        assert ds.id.id == 0
+    elif case == "extra_ref":
+        assert not ds.id.valid and not extra.valid
+        assert ds.id.id == 0 and extra.id == 0
+    else:
+        assert not (ds.id.valid and extra.id.valid)
+    del ds, extra
+    gc.collect()
+    f.close()
+elif case == "dataset_id_close":
+    try:
+        ds.id.close()
+    except OSError:
+        pass
+    else:
+        raise AssertionError("Expected DatasetID.close() to raise OSError")
+    bio.limit = None
+    assert not ds.id.valid
+    assert ds.id.id == 0
+    del ds
+    gc.collect()
+    f.close()
+elif case == "dataset_dealloc":
+    del ds
+    gc.collect()
+    assert h5py.h5f.get_obj_count(f.id, h5py.h5f.OBJ_DATASET) == 0
+    bio.limit = None
+    f.close()
+else:
+    raise ValueError(f"Unknown case: {case}")
+
+print("OK")
+"""
+
+
+@pytest.mark.mpi_skip
+@pytest.mark.parametrize(
+    "case",
+    ["file_close", "dataset_id_close", "dataset_dealloc", "two_datasets", "extra_ref"],
+)
+def test_dataset_close_flush_error_fileobj_no_segfault(case):
+    """Portable fileobj equivalent of test_dataset_close_flush_error_no_segfault."""
+    env = dict(os.environ)
+    env["PYTHONPATH"] = os.pathsep.join(
+        entry for entry in (str(pathlib.Path(h5py.__file__).parents[1]),
+                            env.get("PYTHONPATH", "")) if entry
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", _DATASET_CLOSE_FLUSH_ERROR_FILEOBJ_PROBE, case],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+    )
+    assert proc.returncode >= 0, f"child process killed by signal {-proc.returncode}"
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    assert "OK" in proc.stdout

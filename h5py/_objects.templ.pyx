@@ -242,8 +242,7 @@ cdef class ObjectID:
                     if not H5Iis_valid(self.id):
                         self.id = 0
                     raise
-            if not self.locked:
-                self.id = 0
+            self.id = 0
 
     def close(self):
         """ Close this identifier. """

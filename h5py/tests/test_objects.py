@@ -25,13 +25,6 @@ class TestObjects(TestCase):
         oid = o.ObjectID(1)
         del oid
 
-    def test_close_locked(self):
-        oid = o.ObjectID(42)
-        oid.locked = 1
-        oid.close()
-        self.assertEqual(oid.id, 42)
-        self.assertTrue(oid.valid)
-
     def test_equality(self):
         # Identifier-based equality
         oid1 = o.ObjectID(42)
