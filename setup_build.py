@@ -120,7 +120,7 @@ class h5py_build_ext(build_ext):
         """
         import numpy
 
-        settings = COMPILER_SETTINGS.copy()
+        settings = copy.deepcopy(COMPILER_SETTINGS)
 
         settings['include_dirs'][:0] = config.hdf5_includedirs
         settings['library_dirs'][:0] = config.hdf5_libdirs
@@ -130,6 +130,11 @@ class h5py_build_ext(build_ext):
             settings['include_dirs'].extend(config.msmpi_inc_dirs)
             settings['library_dirs'].extend(config.msmpi_lib_dirs)
             settings['libraries'].append('msmpi')
+
+        if config.impi:
+            settings['include_dirs'].extend(config.impi_inc_dirs)
+            settings['library_dirs'].extend(config.impi_lib_dirs)
+            settings['libraries'].append('impi')
 
         settings['include_dirs'] += [numpy.get_include()]
         if config.mpi:

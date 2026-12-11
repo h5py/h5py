@@ -7,7 +7,7 @@
 
 """
 Script for downloading and building HDF5 on Windows
-This does not support MPI, nor non-Windows OSes
+This supports serial and Intel MPI builds on Windows.
 
 This script may not completely clean up after itself, it is designed to run in a
 CI environment which thrown away each time
@@ -36,7 +36,7 @@ CMAKE_CONFIGURE_CMD = [
     "-DBUILD_STATIC_LIBS:BOOL=OFF",
     "-DBUILD_TESTING:BOOL=OFF",
     "-DCMAKE_BUILD_TYPE:STRING=RELEASE",
-    "-DHDF5_BUILD_EXAMPLES:BOOL=OFF"
+    "-DHDF5_BUILD_EXAMPLES:BOOL=OFF",
     "-DHDF5_BUILD_HL_LIB=ON",
     "-DHDF5_BUILD_TOOLS:BOOL=OFF",
     "-DHDF5_BUILD_UTILS:BOOL=OFF",
@@ -113,6 +113,18 @@ def build_hdf5(version, hdf5_file, install_path, cmake_generator, use_prefix,
                 else []
             )
             prefix_args = CMAKE_HDF5_LIBRARY_PREFIX if use_prefix else []
+            mpi_args = []
+            if environ.get('HDF5_MPI') == 'ON':
+                mpi_root = environ.get('I_MPI_ROOT')
+                if not mpi_root:
+                    raise RuntimeError('I_MPI_ROOT is required for a parallel HDF5 build')
+                mpi_args = [
+                    '-DHDF5_ENABLE_PARALLEL=ON',
+                    f'-DMPI_C_INCLUDE_DIR={pjoin(mpi_root, "include")}',
+                    '-DMPI_C_LIB_NAMES=impi',
+                    f'-DMPI_impi_LIBRARY={pjoin(mpi_root, "lib", "impi.lib")}',
+                    f'-DMPIEXEC_EXECUTABLE={pjoin(mpi_root, "bin", "mpiexec.exe")}',
+                ]
 
             with ZipFile(hdf5_file) as z:
                 z.extractall(hdf5_extract_path)
@@ -124,7 +136,7 @@ def build_hdf5(version, hdf5_file, install_path, cmake_generator, use_prefix,
                 cfg_cmd = CMAKE_CONFIGURE_CMD + [
                     get_cmake_install_path(install_path),
                     get_cmake_config_path(hdf5_extract_path, dl_zip),
-                ] + generator_args + prefix_args
+                ] + generator_args + prefix_args + mpi_args
                 print("Configuring HDF5 version {version}...".format(version=version))
                 print(' '.join(cfg_cmd), file=stderr)
                 run(cfg_cmd, check=True)
