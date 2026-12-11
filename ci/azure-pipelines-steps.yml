@@ -26,7 +26,15 @@ steps:
     # See #2701, #2710.
     # githubToken: '$(githubToken)'
   displayName: 'Use Python $(python.version) $(python.architecture)'
-  condition: and(succeeded(), ne(variables['python.version'], 'Pre'))
+  condition: and(succeeded(), ne(variables['python.version'], 'Pre'), not(contains(variables['python.architecture'], 'freethreaded')))
+
+- bash: |
+    python3 -m pip install uv
+    python3 -m uv venv --python "$(python.version)t" --seed "$(Agent.TempDirectory)/python-freethreaded"
+    "$(Agent.TempDirectory)/python-freethreaded/bin/python" -c "import sysconfig; assert sysconfig.get_config_var('Py_GIL_DISABLED') == 1"
+    echo "##vso[task.prependpath]$(Agent.TempDirectory)/python-freethreaded/bin"
+  displayName: 'Install free-threaded Python $(python.version)'
+  condition: and(succeeded(), contains(variables['python.architecture'], 'freethreaded'))
 
   #- task: stevedower.python.InstallPython.InstallPython@1
   #  displayName: 'Use prerelease Python'
