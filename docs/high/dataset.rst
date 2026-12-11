@@ -456,7 +456,7 @@ As empty datasets cannot be sliced, some methods of datasets such as
 Reference
 ---------
 
-.. class:: Dataset(identifier)
+.. class:: Dataset(bind)
 
     Dataset objects are typically created via :meth:`Group.create_dataset`,
     or by retrieving existing datasets from a file.  Call this constructor to
@@ -486,7 +486,7 @@ Reference
         ...     print("dataset inaccessible")
         dataset inaccessible
 
-    .. method:: read_direct(array, source_sel=None, dest_sel=None)
+    .. method:: read_direct(dest, source_sel=None, dest_sel=None)
 
         Read from an HDF5 dataset directly into a NumPy array, which can
         avoid making an intermediate copy as happens with slicing. The
@@ -711,6 +711,13 @@ Reference
         if no fill value has been defined, in which case HDF5 will use a
         type-appropriate default value.  Can't be changed after the dataset is
         created.
+
+        For a dataset with an array datatype, such as ``('f4', (3,))``, this is
+        an array of the base type.
+
+        .. versionchanged:: 3.17
+           Array datatypes (``H5T_ARRAY``) and datatypes with variable-length
+           or reference components are supported.
 
     .. attribute:: external
 

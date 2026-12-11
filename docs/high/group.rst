@@ -167,7 +167,7 @@ link resides.
 Reference
 ---------
 
-.. class:: Group(identifier)
+.. class:: Group(bind)
 
     Generally Group objects are created by opening objects in the file, or
     by the method :meth:`Group.create_group`.  Call the constructor with
@@ -269,12 +269,12 @@ Reference
                            current file is not opened in SWMR write mode.
                            By default, use current file SWMR mode.
 
-    .. method:: visit(callable)
+    .. method:: visit(func)
 
         Recursively visit all objects in this group and subgroups.  You supply
         a callable with the signature::
 
-            callable(name) -> None or return value
+            func(name) -> None or return value
 
         `name` will be the name of the object relative to the current group.
         Return None to continue visiting until all objects are exhausted.
@@ -303,18 +303,18 @@ Reference
         :meth:`create_dataset`).
         All ``visit`` methods share this same fixed traversal order.
 
-    .. method:: visititems(callable)
+    .. method:: visititems(func)
 
         Recursively visit all objects in this group and subgroups.  Like
         :meth:`Group.visit`, except your callable should have the signature::
 
-            callable(name, object) -> None or return value
+            func(name, object) -> None or return value
 
         In this case `object` will be a :class:`Group` or :class:`Dataset`
         instance.
 
-    .. method:: visit_links(callable)
-                visititems_links(callable)
+    .. method:: visit_links(func)
+                visititems_links(func)
 
        These methods are like :meth:`visit` and :meth:`visititems`, but work on
        the links in groups, rather than the objects those links point to. So if
@@ -420,7 +420,9 @@ Reference
         :keyword fletcher32: Enable Fletcher32 checksum (T/**F**).  See :ref:`dataset_fletcher32`.
 
         :keyword fillvalue: This value will be used when reading
-                            uninitialized parts of the dataset.
+                            uninitialized parts of the dataset.  For an array
+                            datatype it is broadcast to the shape of one
+                            element, so both a scalar and a sequence work.
 
         :keyword fill_time: Control when to write the fill value. One of the
             following choices: `alloc`, write fill value before writing

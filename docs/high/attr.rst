@@ -89,9 +89,9 @@ Reference
 
         :return: collection or set-like object.
 
-    .. method:: get(name, default=None)
+    .. method:: get(key, default=None)
 
-        Retrieve `name`, or `default` if no such attribute exists.
+        Retrieve `key`, or `default` if no such attribute exists.
 
     .. method:: get_id(name)
 

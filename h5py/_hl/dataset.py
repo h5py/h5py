@@ -150,9 +150,17 @@ def make_new_dset(parent, shape=None, dtype=None, data=None, name=None,
             # to not trigger unwanted encoding
             dtype = h5t.string_dtype(string_info.encoding)
             fillvalue = numpy.array(fillvalue, dtype=dtype)
+            dcpl.set_fill_value(fillvalue)
+        elif dtype.subdtype is not None or dtype.hasobject:
+            # Build the buffer with the dataset's own dtype.  numpy.array()
+            # alone would drop what makes these types special: an array dtype
+            # collapses into the array's shape, and variable-length or
+            # reference values lose their object representation.
+            fill_buf = numpy.zeros((1,), dtype=dtype)
+            fill_buf[0] = fillvalue
+            dcpl.set_fill_value(fill_buf, dtype)
         else:
-            fillvalue = numpy.array(fillvalue)
-        dcpl.set_fill_value(fillvalue)
+            dcpl.set_fill_value(numpy.array(fillvalue))
 
     if track_times is None:
         # In case someone explicitly passes None for the default
@@ -187,7 +195,9 @@ def make_new_dset(parent, shape=None, dtype=None, data=None, name=None,
     if maxshape is not None:
         maxshape = tuple(m if m is not None else h5s.UNLIMITED for m in maxshape)
 
-    if any([efile_prefix, virtual_prefix, rdcc_nbytes, rdcc_nslots, rdcc_w0]):
+    have_cache_settings = any(
+        value is not None for value in (rdcc_nbytes, rdcc_nslots, rdcc_w0))
+    if efile_prefix is not None or virtual_prefix is not None or have_cache_settings:
         dapl = dapl or h5p.create(h5p.DATASET_ACCESS)
 
     if efile_prefix is not None:
@@ -196,7 +206,7 @@ def make_new_dset(parent, shape=None, dtype=None, data=None, name=None,
     if virtual_prefix is not None:
         dapl.set_virtual_prefix(virtual_prefix)
 
-    if rdcc_nbytes or rdcc_nslots or rdcc_w0:
+    if have_cache_settings:
         cache_settings = list(dapl.get_chunk_cache())
         if rdcc_nslots is not None:
             cache_settings[0] = rdcc_nslots
@@ -223,7 +233,9 @@ def open_dset(parent, name, dapl=None, efile_prefix=None, virtual_prefix=None,
               rdcc_nslots=None, rdcc_nbytes=None, rdcc_w0=None, **kwds):
     """ Return an existing low-level dataset identifier """
 
-    if any([efile_prefix, virtual_prefix, rdcc_nbytes, rdcc_nslots, rdcc_w0]):
+    have_cache_settings = any(
+        value is not None for value in (rdcc_nbytes, rdcc_nslots, rdcc_w0))
+    if efile_prefix is not None or virtual_prefix is not None or have_cache_settings:
         dapl = dapl or h5p.create(h5p.DATASET_ACCESS)
 
     if efile_prefix is not None:
@@ -232,7 +244,7 @@ def open_dset(parent, name, dapl=None, efile_prefix=None, virtual_prefix=None,
     if virtual_prefix is not None:
         dapl.set_virtual_prefix(virtual_prefix)
 
-    if rdcc_nbytes or rdcc_nslots or rdcc_w0:
+    if have_cache_settings:
         cache_settings = list(dapl.get_chunk_cache())
         if rdcc_nslots is not None:
             cache_settings[0] = rdcc_nslots
@@ -742,8 +754,10 @@ class Dataset(HLObject):
     @with_phil
     def fillvalue(self):
         """Fill value for this dataset (0 by default)"""
-        arr = numpy.zeros((1,), dtype=self.dtype)
-        self._dcpl.get_fill_value(arr)
+        dt = self.dtype
+        arr = numpy.zeros((1,), dtype=dt)
+        # An array dtype never survives as arr.dtype, so name it explicitly
+        self._dcpl.get_fill_value(arr, dt)
         return arr[0]
 
     @cached_property
