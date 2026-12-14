@@ -318,3 +318,71 @@ class TestWriteException(BaseAttrs):
             self.f.attrs["x"] = s
         with self.assertRaises(KeyError):
             self.f.attrs["x"]
+
+
+class TestBufferSize(BaseAttrs):
+
+    """
+        Low-level transfers check the array against the attribute's dataspace.
+    """
+
+    def test_read_too_small(self):
+        """ Reading into an array smaller than the attribute raises """
+        name = make_name()
+        self.f.attrs[name] = np.arange(4000, dtype='i8')
+        aid = h5a.open(self.f.id, name.encode('utf-8'))
+
+        with self.assertRaisesRegex(
+            ValueError, "only 8 bytes, 32000 bytes required"
+        ):
+            aid.read(np.zeros(1, dtype='i8'))
+
+    def test_write_too_small(self):
+        """ Writing from an array smaller than the attribute raises """
+        name = make_name()
+        self.f.attrs[name] = np.arange(4000, dtype='i8')
+        aid = h5a.open(self.f.id, name.encode('utf-8'))
+
+        with self.assertRaisesRegex(
+            ValueError, "only 16 bytes, 32000 bytes required"
+        ):
+            aid.write(np.arange(2, dtype='i8'))
+
+    def test_mtype_sets_the_size(self):
+        """ The memory type, not the array dtype, decides how much is needed """
+        name = make_name()
+        self.f.attrs[name] = np.arange(8, dtype='i4')
+        aid = h5a.open(self.f.id, name.encode('utf-8'))
+
+        with self.assertRaisesRegex(
+            ValueError, "only 32 bytes, 64 bytes required"
+        ):
+            aid.read(np.zeros(8, dtype='i4'), mtype=h5t.py_create(np.dtype('i8')))
+
+    def test_scalar(self):
+        """ A scalar attribute fits a single element array """
+        name = make_name()
+        self.f.attrs[name] = np.int64(7)
+        aid = h5a.open(self.f.id, name.encode('utf-8'))
+
+        out = np.zeros(1, dtype='i8')
+        aid.read(out)
+        self.assertEqual(out[0], 7)
+
+    def test_room_to_spare(self):
+        """ An array of the right size, or bigger, still transfers """
+        name = make_name()
+        data = np.arange(8, dtype='i8')
+        self.f.attrs[name] = data
+        aid = h5a.open(self.f.id, name.encode('utf-8'))
+
+        exact = np.zeros(8, dtype='i8')
+        aid.read(exact)
+        np.testing.assert_array_equal(exact, data)
+
+        larger = np.zeros(12, dtype='i8')
+        aid.read(larger)
+        np.testing.assert_array_equal(larger[:8], data)
+
+        aid.write(np.arange(10, 22, dtype='i8'))
+        np.testing.assert_array_equal(self.f.attrs[name], np.arange(10, 18))
