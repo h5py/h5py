@@ -31,7 +31,7 @@ HDF5 2.3.0 and later can read the chunks of a chunked dataset concurrently on a
 thread pool of its own. That parallelises work inside a single h5py call,
 underneath ``phil``, so the limitation above does not apply to it. HDF5 builds
 this pool whenever a threading package is available, except for a static library
-on Windows.
+on Windows or a build configured with ``HDF5_ENABLE_THREADS=OFF``.
 
 The pool is process-global and starts out disabled:
 
@@ -40,7 +40,8 @@ The pool is process-global and starts out disabled:
     import h5py
     h5py.set_internal_threads(4)
 
-Pass ``0`` to turn internal threading off again. Changing the count destroys and
+Pass ``0`` to turn internal threading off again. HDF5 only creates a pool of two
+or more threads, so ``1`` turns it off as well. Changing the count destroys and
 recreates the pool, so it is better to set it once than to tune it between
 reads. h5py holds ``phil`` while changing it, so this is safe with respect to
 other threads using h5py, but not if another library in the same process (e.g.
@@ -50,8 +51,19 @@ Only reads of chunked datasets use the thread pool, and only for chunks that are
 not already in the chunk cache. For an unfiltered dataset, the chunks must also
 fit in the chunk cache (8 MiB by default; see ``rdcc_nbytes`` in :class:`File`).
 
-Internally threaded reads are disabled when the file uses an MPI-based driver
-such as ``mpio``, and when the library was built with ``HDF5_ENABLE_THREADSAFE``.
+In HDF5 2.3.0, only the filters run in parallel. Reading chunks from the file and
+copying them into the output array are still serialized. A filter runs in
+parallel only if it declares itself thread-safe, which HDF5's built-in gzip,
+shuffle, fletcher32, scale-offset and n-bit filters do. Others, including SZIP,
+take turns under a lock.
+
+A read stays serial if a filter or the file driver it would use might call back
+into HDF5, unless that filter or driver declares that it does not call back in.
+HDF5's built-in filters and file drivers make that declaration. h5py's LZF filter, the
+driver h5py uses to open Python file-like objects, and third-party filter
+plugins written before HDF5 2.3.0 do not, so reads through any of them stay
+serial. Reads of files opened with an MPI-based driver such as ``mpio`` stay
+serial as well.
 
 The pool on HDF5's side does not handle forks at present - a forked child
 inherits the pool but not its threads, and would hang on its first threaded
@@ -62,10 +74,6 @@ Forks made from C code bypass :func:`os.fork`, so they are not covered, so
 ``h5py.set_internal_threads(0)`` should be called before those.
 
 ``h5py.get_config().internal_threads`` reports whether the feature is available.
-
-.. note::
-   As of HDF5 2.3.0 these threaded reads are still serialized internally, so
-   there is no expected speedup at present.
 
 .. _free_threading:
 
