@@ -68,7 +68,22 @@ class BuildConfig:
         self.direct_vfd = direct_vfd
         self.internal_threads = internal_threads
 
-        if self.mpi and os.environ.get('H5PY_MSMPI') == 'ON':
+        impi_requested = os.environ.get('H5PY_IMPI') == 'ON'
+        msmpi_requested = os.environ.get('H5PY_MSMPI') == 'ON'
+        for variable, requested in (('H5PY_IMPI', impi_requested),
+                                    ('H5PY_MSMPI', msmpi_requested)):
+            if requested and not self.mpi:
+                raise ValueError(f'{variable}=ON requires HDF5_MPI=ON')
+            if requested and not sys.platform.startswith('win'):
+                raise ValueError(f'{variable} is only supported on Windows')
+        if impi_requested and msmpi_requested:
+            raise ValueError('H5PY_IMPI and H5PY_MSMPI cannot both be enabled')
+        self.impi = impi_requested
+        impi_root = os.environ.get('I_MPI_ROOT') if self.impi else None
+        self.impi_inc_dirs = [op.join(impi_root, 'include')] if impi_root else []
+        self.impi_lib_dirs = [op.join(impi_root, 'lib')] if impi_root else []
+
+        if msmpi_requested:
             self.msmpi = True
             self.msmpi_inc_dirs = os.environ.get('MSMPI_INC').split(';')
             import platform
@@ -232,6 +247,9 @@ class BuildConfig:
             'msmpi': self.msmpi,
             'msmpi_inc_dirs': self.msmpi_inc_dirs,
             'msmpi_lib_dirs': self.msmpi_lib_dirs,
+            'impi': self.impi,
+            'impi_inc_dirs': self.impi_inc_dirs,
+            'impi_lib_dirs': self.impi_lib_dirs,
         }
 
     def changed(self):
@@ -260,6 +278,9 @@ class BuildConfig:
         print("     MS-MPI Enabled:", self.msmpi)
         print("MS-MPI include dirs:", self.msmpi_inc_dirs)
         print("MS-MPI library dirs:", self.msmpi_lib_dirs)
+        print("   Intel MPI Enabled:", self.impi)
+        print("Intel MPI include dirs:", self.impi_inc_dirs)
+        print("Intel MPI library dirs:", self.impi_lib_dirs)
         print('')
         print('*' * 80)
 

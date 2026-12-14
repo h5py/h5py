@@ -247,5 +247,22 @@ You will need a shared-library build of Parallel HDF5 as well, i.e. built with
 ``./configure --enable-shared --enable-parallel``.
 
 On Windows, MS-MPI is usually used which does not have an ``mpicc`` wrapper.
-Instead, you may use the ``H5PY_MSMPI`` environment variable to ``ON`` in
-order to query the system for MS-MPI's information.
+Instead, set ``HDF5_MPI=ON`` and ``H5PY_MSMPI=ON`` to use MS-MPI's
+environment variables for the include and library paths.
+
+For Intel MPI on Windows, set ``HDF5_MPI=ON`` and ``H5PY_IMPI=ON`` instead.
+If ``I_MPI_ROOT`` is set, h5py adds its ``include`` and ``lib`` subdirectories
+to the compiler and linker search paths. Otherwise, the MPI headers and
+``impi.lib`` must already be on those paths. For installations with a different
+layout, leave ``I_MPI_ROOT`` unset and configure the compiler paths yourself.
+For example, in a Windows command prompt::
+
+    set HDF5_MPI=ON
+    set H5PY_IMPI=ON
+    set HDF5_DIR=C:\path\to\parallel-hdf5
+    set I_MPI_ROOT=C:\path\to\intel-mpi
+    python -m pip install --no-binary=h5py h5py
+
+Use an HDF5 library and mpi4py built against the same MPI implementation, and
+make sure the Intel MPI runtime DLLs can be found when building and running
+h5py. ``H5PY_MSMPI`` and ``H5PY_IMPI`` cannot both be enabled.
