@@ -382,7 +382,8 @@ Reference
 
         Open a group in the file, creating it if it doesn't exist.
         TypeError is raised if a conflicting object already exists.
-        Parameters as in :meth:`Group.create_group`.
+        Unlike :meth:`Group.create_group`, this method takes only the group
+        name and does not accept a ``track_order`` argument.
 
 
     .. method:: create_dataset(name, shape=None, dtype=None, data=None, **kwds)
