@@ -65,6 +65,15 @@ lzf_decompress (const void *const in_data,  unsigned int in_len,
   u8 const *const in_end  = ip + in_len;
   u8       *const out_end = op + out_len;
 
+  /* The loop below reads a control octet before testing in_end, so an
+     empty input would be dereferenced past its buffer.  Reject it here
+     with the same error the first bounds check would have raised. */
+  if (in_len == 0)
+    {
+      SET_ERRNO (EINVAL);
+      return 0;
+    }
+
   do
     {
       unsigned int ctrl = *ip++;
