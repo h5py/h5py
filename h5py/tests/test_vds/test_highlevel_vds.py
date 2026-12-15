@@ -520,5 +520,52 @@ def test_array_dtype_fillvalue(writable_file):
     assert_array_equal(dset[3], [-1, -2, -3])
 
 
+def test_vds_readonly_no_shape_cache(tmp_path):
+    """Virtual datasets in read-only files must not cache shape-dependent props."""
+    src_path = tmp_path / "source.h5"
+    vds_path = tmp_path / "virtual.h5"
+
+    with h5.File(src_path, "w") as f:
+        source_dset = f.create_dataset(
+            "source",
+            data=np.arange(20, dtype=np.int32).reshape(10, 2),
+            maxshape=(None, 2),
+            chunks=(10, 1),
+            fillvalue=-1,
+        )
+        layout = h5.VirtualLayout((10, 1), np.int32, maxshape=(None, 1))
+        layout_source = h5.VirtualSource(source_dset)
+        layout[:h5.UNLIMITED, 0] = layout_source[:h5.UNLIMITED, 1]
+
+    with h5.File(vds_path, "w") as f:
+        f.create_virtual_dataset("virtual", layout)
+        f.create_dataset("regular", data=np.arange(4, dtype=np.int32))
+
+    with h5.File(src_path, "a") as f, h5.File(vds_path, "r") as fv:
+        source_dset = f["source"]
+        vd = fv["virtual"]
+        reg = fv["regular"]
+
+        # Regular read-only dataset continues to cache shape
+        assert reg.shape == (4,)
+        assert "shape" in reg._cache_props
+
+        # Prime accesses on the read-only VDS before source resize
+        assert vd.shape == (10, 1)
+        assert vd.size == 10
+        assert vd.nbytes == 40
+        assert len(vd[:]) == 10
+        assert vd._cache_props == {}
+
+        # Resize source and write new values; read-only VDS sees updates immediately
+        source_dset.resize(20, axis=0)
+        source_dset[10:, 1] = np.arange(100, 110, dtype=np.int32)
+
+        assert vd.shape == (20, 1)
+        assert vd.size == 20
+        assert vd.nbytes == 80
+        assert_array_equal(vd[10:, 0], np.arange(100, 110, dtype=np.int32))
+
+
 if __name__ == "__main__":
     ut.main()
