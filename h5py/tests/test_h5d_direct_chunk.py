@@ -183,3 +183,15 @@ class TestReadDirectChunkToOut:
         out = array[:, :, ::2]  # Array is not contiguous
         with pytest.raises(ValueError):
             dataset.id.read_direct_chunk((0, 0), out=out)
+
+    def test_fail_unallocated_chunk(self, writable_file):
+        dataset = writable_file.create_dataset(
+            make_name(), shape=(10, 10), chunks=(5, 5), dtype="i4"
+        )
+
+        with pytest.raises(OSError, match="not allocated"):
+            dataset.id.read_direct_chunk((0, 0))
+
+        out = bytearray(100)
+        with pytest.raises(OSError, match="not allocated"):
+            dataset.id.read_direct_chunk((0, 0), out=out)
