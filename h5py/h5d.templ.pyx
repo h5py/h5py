@@ -565,7 +565,8 @@ cdef class DatasetID(ObjectID):
         cdef hsize_t *offset = NULL
         cdef int rank
         cdef uint32_t filters
-        cdef hsize_t chunk_bytes, out_bytes
+        cdef hsize_t chunk_bytes = 0
+        cdef hsize_t out_bytes
         cdef int nb_offsets = len(offsets)
         cdef void * chunk_buffer
 
@@ -584,6 +585,10 @@ cdef class DatasetID(ObjectID):
         try:
             convert_tuple(offsets, offset, rank)
             H5Dget_chunk_storage_size(dset_id, offset, &chunk_bytes)
+            if chunk_bytes == 0:
+                raise OSError(
+                    f"Chunk at offset {tuple(offsets)} is not allocated"
+                )
 
             if out is None:
                 retval = PyBytes_FromStringAndSize(NULL, chunk_bytes)
