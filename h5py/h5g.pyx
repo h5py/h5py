@@ -184,7 +184,7 @@ cdef class _GroupVisitor:
         self.func = func
         self.retval = None
 
-cdef herr_t cb_group_iter(hid_t gid, char *name, void* vis_in) except 2:
+cdef herr_t cb_group_iter(hid_t gid, const char *name, void* vis_in) except 2:
 
     cdef _GroupVisitor vis = <_GroupVisitor>vis_in
 
