@@ -1522,6 +1522,17 @@ class TestChunkIterator(BaseDataset):
         with self.assertRaises(ValueError):
             dset.iter_chunks((slice(19,67), 9))
 
+    def test_empty(self):
+        # A chunked dataset with a zero-length dimension, such as a resizable
+        # dataset created empty, has no chunks to iterate over.
+        cases = [((0,), (4,)), ((0, 3), (2, 3)), ((5, 0), (2, 2))]
+        for i, (shape, chunks) in enumerate(cases):
+            dset = self.f.create_dataset(
+                make_name(f"x{i}"), shape, chunks=chunks,
+                maxshape=(None,) * len(shape), dtype='f4'
+            )
+            self.assertEqual(list(dset.iter_chunks()), [])
+
     def test_1d(self):
         dset = self.f.create_dataset(make_name(), (100,), chunks=(32,), dtype='f4')
         expected = ((slice(0,32,1),), (slice(32,64,1),), (slice(64,96,1),),
