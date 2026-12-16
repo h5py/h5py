@@ -419,3 +419,40 @@ class TestMultiBlockSlice(BaseSlicing):
 
         with self.assertRaises(ValueError):
             mbslice.indices(10)
+
+    def test_broadcast_write_1d_scalar(self):
+        mbslice = MultiBlockSlice(start=1, stride=3, block=2)
+        self.dset[mbslice] = -1
+        expected = np.array([0, -1, -1, 3, -1, -1, 6, -1, -1, 9])
+        np.testing.assert_array_equal(self.dset[:], expected)
+
+    def test_broadcast_write_2d(self):
+        dset = self.f.create_dataset('x2d', shape=(10, 4), dtype='i4')
+        mbs = MultiBlockSlice(start=1, count=2, stride=4, block=2)
+        expected = np.zeros((10, 4), dtype='i4')
+
+        # Broadcast along the MultiBlockSlice axis
+        row = np.array([1, 2, 3, 4], dtype='i4')
+        dset[mbs, :] = row
+        expected[[1, 2, 5, 6], :] = row
+        np.testing.assert_array_equal(dset[:], expected)
+
+        # Broadcast along the non-MultiBlockSlice axis
+        col = np.array([[10], [20], [30], [40]], dtype='i4')
+        dset[mbs, :] = col
+        expected[[1, 2, 5, 6], :] = col
+        np.testing.assert_array_equal(dset[:], expected)
+
+        # Broadcast a scalar across two MultiBlockSlice axes
+        dset[:] = 0
+        expected[:] = 0
+        mbs_col = MultiBlockSlice(start=0, count=2, stride=2, block=1)
+        dset[mbs, mbs_col] = 7
+        expected[np.ix_([1, 2, 5, 6], [0, 2])] = 7
+        np.testing.assert_array_equal(dset[:], expected)
+
+        # Broadcast along one MultiBlockSlice axis while preserving blocks on the other
+        mbs_col2 = MultiBlockSlice(start=1, count=1, stride=3, block=2)
+        dset[mbs, mbs_col2] = np.array([8, 9], dtype='i4')
+        expected[np.ix_([1, 2, 5, 6], [1, 2])] = np.array([8, 9], dtype='i4')
+        np.testing.assert_array_equal(dset[:], expected)
