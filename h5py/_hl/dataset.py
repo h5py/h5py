@@ -159,6 +159,13 @@ def make_new_dset(parent, shape=None, dtype=None, data=None, name=None,
             fill_buf = numpy.zeros((1,), dtype=dtype)
             fill_buf[0] = fillvalue
             dcpl.set_fill_value(fill_buf, dtype)
+        elif dtype.kind == 'c':
+            # HDF5 stores complex types as compound {r, i} without an implicit
+            # conversion path from real numeric scalars (e.g. 0, 1.5, np.nan).
+            fill_arr = numpy.array(fillvalue)
+            if fill_arr.dtype.kind in ('b', 'i', 'u', 'f'):
+                fill_arr = fill_arr.astype(dtype)
+            dcpl.set_fill_value(fill_arr)
         else:
             dcpl.set_fill_value(numpy.array(fillvalue))
 
