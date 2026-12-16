@@ -421,15 +421,21 @@ class TestMultiBlockSlice(BaseSlicing):
             mbslice.indices(10)
 
     def test_broadcast_write_1d_scalar(self):
+        dset = self.f.create_dataset(make_name('x1d'), data=self.arr)
         mbslice = MultiBlockSlice(start=1, stride=3, block=2)
-        self.dset[mbslice] = -1
+        dset[mbslice] = -1
         expected = np.array([0, -1, -1, 3, -1, -1, 6, -1, -1, 9])
-        np.testing.assert_array_equal(self.dset[:], expected)
+        np.testing.assert_array_equal(dset[:], expected)
 
     def test_broadcast_write_2d(self):
-        dset = self.f.create_dataset('x2d', shape=(10, 4), dtype='i4')
+        dset = self.f.create_dataset(make_name('x2d'), shape=(10, 4), dtype='i4')
         mbs = MultiBlockSlice(start=1, count=2, stride=4, block=2)
         expected = np.zeros((10, 4), dtype='i4')
+
+        # Broadcast across an SEL_ALL selection
+        dset[...] = np.array([1, 2, 3, 4], dtype='i4')
+        np.testing.assert_array_equal(dset[:], np.tile([1, 2, 3, 4], (10, 1)))
+        dset[:] = 0
 
         # Broadcast along the MultiBlockSlice axis
         row = np.array([1, 2, 3, 4], dtype='i4')
