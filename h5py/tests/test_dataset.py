@@ -529,19 +529,22 @@ class TestCreateFillvalue(BaseDataset):
     def test_complex_real_fillvalue(self):
         """ Complex datasets accept real numeric fill values including NaN """
         for dt in ('c8', 'c16', '>c8'):
-            dset = self.f.create_dataset(make_name(), (5,), dtype=dt, fillvalue=np.nan)
+            dset = self.f.create_dataset(make_name(f'nan_{dt}'), (5,), dtype=dt, fillvalue=np.nan)
             self.assertTrue(np.isnan(dset.fillvalue.real))
             self.assertEqual(dset.fillvalue.imag, 0.0)
             self.assertTrue(np.all(np.isnan(dset[:].real)))
             self.assertTrue(np.all(dset[:].imag == 0.0))
 
-            dset2 = self.f.create_dataset(make_name(), (5,), dtype=dt, fillvalue=1.5)
+            dset2 = self.f.create_dataset(make_name(f'flt_{dt}'), (5,), dtype=dt, fillvalue=1.5)
             self.assertEqual(dset2.fillvalue, complex(1.5, 0.0))
             np.testing.assert_array_equal(dset2[:], np.full(5, 1.5 + 0j, dtype=dt))
 
-            dset3 = self.f.create_dataset(make_name(), (5,), dtype=dt, fillvalue=0)
+            dset3 = self.f.create_dataset(make_name(f'int_{dt}'), (5,), dtype=dt, fillvalue=0)
             self.assertEqual(dset3.fillvalue, 0j)
             np.testing.assert_array_equal(dset3[:], np.zeros(5, dtype=dt))
+
+            dset4 = self.f.create_dataset(make_name(f'cplx_{dt}'), (5,), dtype=dt, fillvalue=1 + 2j)
+            self.assertEqual(dset4.fillvalue, 1 + 2j)
 
 
 class TestFillTime(BaseDataset):
