@@ -50,3 +50,4 @@ prune news
 
 include asv.conf.json
 recursive-include benchmarks *.py
+recursive-include fuzz *.md *.py
