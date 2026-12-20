@@ -1151,6 +1151,21 @@ class TestCreateLZF(BaseDataset):
         readdata = self.f[name][()]
         self.assertArrayEqual(readdata, testdata)
 
+    def test_lzf_tiny_chunks(self):
+        """ Chunks shorter than the three bytes a back reference needs """
+        for chunk_len in (1, 2, 3):
+            name = make_name(f"tiny_lzf_{chunk_len}")
+            testdata = np.arange(3 * chunk_len, dtype='u1')
+            dset = self.f.create_dataset(
+                name, data=testdata, chunks=(chunk_len,), compression='lzf'
+            )
+            self.assertEqual(dset.compression, 'lzf')
+
+            self.f.flush()  # Actually write to file
+
+            readdata = self.f[name][()]
+            self.assertArrayEqual(readdata, testdata)
+
     def test_lzf_exc(self):
         """ Giving lzf options raises ValueError """
         with self.assertRaises(ValueError):

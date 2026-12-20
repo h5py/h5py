@@ -141,8 +141,13 @@ lzf_compress (const void *const in_data, unsigned int in_len,
 
   lit = 0; op++; /* start run */
 
-  hval = FRST (ip);
-  while (ip < in_end - 2)
+  /* FRST () reads two octets and a match needs a third, so an input
+     shorter than three octets has nothing to search: reading the hash
+     would run past the end of a one octet buffer, and in_end - 2 would
+     point before in_data.  Such inputs are left to the literal loop at
+     the end of this function. */
+  hval = in_len >= 3 ? FRST (ip) : 0;
+  while (in_len >= 3 && ip < in_end - 2)
     {
       hval = NEXT (hval, ip);
       hslot = htab + IDX (hval);
