@@ -87,13 +87,15 @@ class TestInternalThreads(TestCase):
     @pytest.mark.thread_unsafe(reason="Resizes a process-global thread pool")
     @ut.skipUnless(h5.get_config().internal_threads,
                    "HDF5 not built with internal I/O thread support")
+    @ut.skipIf('gzip' not in h5py.filters.encode, "DEFLATE is not installed")
     def test_threaded_read(self):
         """ Reads through the pool return the data that was written """
         data = np.arange(64 * 1024, dtype='f8')
-        # Filtered, so the workers run the filter pipeline too. LZF ships
-        # with h5py.
+        # Filtered, so the workers run the filter pipeline too. Not LZF: it
+        # doesn't declare H5Z_FEAT_FILTER_NO_H5_CALLS, so HDF5 would read it
+        # serially and the pool would never be used.
         self.f.create_dataset('x', data=data, chunks=(1024,),
-                              compression='lzf')
+                              compression='gzip')
         # Reopen so the chunks come from disk, not the chunk cache.
         fname = self.f.filename
         self.f.close()
@@ -115,6 +117,7 @@ class TestInternalThreads(TestCase):
     @pytest.mark.skipif(not hasattr(os, "fork"), reason="fork() not available")
     @ut.skipUnless(h5.get_config().internal_threads,
                    "HDF5 not built with internal I/O thread support")
+    @ut.skipIf('gzip' not in h5py.filters.encode, "DEFLATE is not installed")
     def test_fork_with_pool(self):
         """ A process forked with the pool enabled can still read
 
@@ -124,7 +127,7 @@ class TestInternalThreads(TestCase):
         """
         data = np.arange(64 * 1024, dtype='f8')
         self.f.create_dataset('x', data=data, chunks=(1024,),
-                              compression='lzf')
+                              compression='gzip')
         fname = self.f.filename
         self.f.close()
 
