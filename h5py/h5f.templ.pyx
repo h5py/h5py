@@ -346,7 +346,9 @@ cdef class FileID(GroupID):
         # creates Python objects and increments HDF5 ref counts while we're
         # trying to clean up. E.g. that can be problematic at Python shutdown.
         cdef int count, i
+        cdef bint is_dataset
         cdef hid_t *obj_list = NULL
+        cdef hid_t obj_id
 
         count = H5Fget_obj_count(self.id, types)
         if count == 0:
@@ -355,8 +357,20 @@ cdef class FileID(GroupID):
         try:
             H5Fget_obj_ids(self.id, types, count, obj_list)
             for i in range(count):
-                while H5Iis_valid(obj_list[i]):
-                    H5Idec_ref(obj_list[i])
+                obj_id = obj_list[i]
+                if H5Iis_valid(obj_id):
+                    is_dataset = (H5Iget_type(obj_id) == H5I_DATASET)
+                    while H5Iis_valid(obj_id):
+                        if is_dataset and H5Iget_ref(obj_id) == 1:
+                            # H5Dclose removes the ID even when flushing fails,
+                            # whereas H5Idec_ref leaves a dangling ID (HDFGroup/hdf5#6601).
+                            H5Dclose(obj_id)
+                        else:
+                            H5Idec_ref(obj_id)
+        except:
+            if _objects is not None:
+                _objects.nonlocal_close()
+            raise
         finally:
             efree(obj_list)
 
