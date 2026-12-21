@@ -56,6 +56,84 @@ class TestCompound(ut.TestCase):
         self.assertEqual(tid.dtype.itemsize, size)
 
 
+def _bfloat16():
+    """A 16-bit HDF5 float with an 8-bit exponent, which NumPy can't represent"""
+    tid = h5t.IEEE_F32LE.copy()
+    tid.set_fields(15, 7, 8, 0, 7)
+    tid.set_precision(16)
+    tid.set_size(2)
+    tid.set_ebias(127)
+    return tid
+
+
+class TestWideCompoundMember(TestCase):
+
+    """
+        Compound members read as a wider NumPy dtype than the HDF5 member
+    """
+
+    def make_type(self):
+        tid = h5t.create(h5t.COMPOUND, 6)
+        tid.insert(b'w', 0, _bfloat16())
+        tid.insert(b'n', 2, h5t.STD_I32LE)
+        return tid
+
+    def test_dtype_fits_memory_type(self):
+        """The dtype has room for the memory type py_create builds from it"""
+        dt = self.make_type().dtype
+
+        self.assertEqual(dt['w'], np.dtype('<f4'))
+        self.assertGreaterEqual(dt.itemsize, h5t.py_create(dt).get_size())
+        self.assertEqual(dt.fields['n'][1], dt['w'].itemsize)
+
+    def test_array_of_wide_member(self):
+        """A compound holding an array of such a member can be described at all"""
+        tid = h5t.create(h5t.COMPOUND, 6)
+        tid.insert(b'v', 0, h5t.array_create(_bfloat16(), (3,)))
+
+        dt = tid.dtype
+        self.assertEqual(dt['v'], np.dtype(('<f4', (3,))))
+        self.assertGreaterEqual(dt.itemsize, h5t.py_create(dt).get_size())
+
+    def test_read_stays_in_bounds(self):
+        """Reading one keeps inside the array and lands the values correctly"""
+        tid = self.make_type()
+        count = 8
+
+        raw = np.zeros(count, dtype=np.dtype({
+            'names': ['w', 'n'],
+            'formats': ['<u2', '<i4'],
+            'offsets': [0, 2],
+            'itemsize': 6,
+        }))
+        raw['w'] = 0x3fc0  # 1.5 as bfloat16
+        raw['n'] = np.arange(count)
+
+        path = self.mktemp()
+        with h5py.File(path, 'w') as f:
+            space = h5py.h5s.create_simple((count,))
+            dsid = h5py.h5d.create(f.id, b'ds', tid, space)
+            dsid.write(h5py.h5s.ALL, h5py.h5s.ALL, raw, tid)
+            del dsid
+
+        with h5py.File(path, 'r') as f:
+            dset = f['ds']
+            dt = dset.dtype
+
+            # Read into a view of a larger buffer, so writing past the end of
+            # the selection shows up in the guard bytes instead of corrupting
+            # whatever the heap happens to put there.
+            buf = np.full((count + 4) * dt.itemsize, 0xaa, dtype='u1')
+            out = buf[:count * dt.itemsize].view(dt)
+            mspace = h5py.h5s.create_simple((count,))
+            mspace.select_all()
+            dset.id.read(mspace, dset.id.get_space(), out, h5t.py_create(dt))
+
+            self.assertTrue((buf[count * dt.itemsize:] == 0xaa).all())
+            np.testing.assert_array_equal(out['w'], np.full(count, 1.5, dtype='<f4'))
+            np.testing.assert_array_equal(out['n'], np.arange(count, dtype='<i4'))
+
+
 class TestTypeFloatID(TestCase):
     """Test TypeFloatID."""
 

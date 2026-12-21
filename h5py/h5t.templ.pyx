@@ -1324,10 +1324,22 @@ cdef class TypeCompoundID(TypeCompositeID):
         # 2. Otherwise, read all fields of the compound type, in HDF5 order.
         else:
             field_names = [x.decode('utf8') for x in field_names]
+
+            # Some HDF5 member types have no NumPy equivalent of the same
+            # size, e.g. a 16-bit float with an 8-bit exponent reads as float32,
+            # so a field can reach past the end of the HDF5 member or of the
+            # compound itself. Push the later fields along and grow the itemsize
+            # to make room, giving the same layout py_create() builds for the
+            # matching memory type.
+            end = 0
+            for i in sorted(range(nfields), key=field_offsets.__getitem__):
+                field_offsets[i] = max(field_offsets[i], end)
+                end = field_offsets[i] + field_types[i].itemsize
+
             typeobj = np.dtype({'names': field_names,
                                 'formats': field_types,
                                 'offsets': field_offsets,
-                                'itemsize': self.get_size()})
+                                'itemsize': max(self.get_size(), end)})
 
         return typeobj
 
