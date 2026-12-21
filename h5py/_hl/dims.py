@@ -11,6 +11,7 @@
     Implements support for HDF5 dimension scales.
 """
 
+import operator
 import warnings
 
 from .. import h5ds
@@ -148,7 +149,12 @@ class DimensionManager(base.CommonStateObject):
     def __getitem__(self, index):
         """ Return a Dimension object
         """
-        if index > len(self) - 1:
+        index = operator.index(index)
+        rank = len(self)
+        # negative indices count from the last dimension, as for a sequence
+        if index < 0:
+            index += rank
+        if not 0 <= index < rank:
             raise IndexError('Index out of range')
         return DimensionProxy(self._id, index)
 
