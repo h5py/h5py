@@ -217,6 +217,17 @@ class TestRequire(BaseGroup):
         with self.assertRaises(TypeError):
             self.f.require_dataset(n, shape=(10, 3), dtype=int)
 
+    def test_require_maxshape_when_shape_matches(self):
+        name = make_name()
+        ds = self.f.create_dataset(name, shape=2, maxshape=10, dtype='i4')
+
+        for maxshape in (4, (None,)):
+            with self.assertRaisesRegex(TypeError, "Max shapes do not match"):
+                self.f.require_dataset(name, shape=2, maxshape=maxshape, dtype='i4')
+
+        assert self.f.require_dataset(name, shape=2, maxshape=[10], dtype='i4') == ds
+        assert self.f.require_dataset(name, shape=2, maxshape=None, dtype='i4') == ds
+
     def test_require_dataset_integer_maxshape(self):
         name = make_name()
         ds = self.f.create_dataset(name, shape=2, maxshape=10, dtype='i4')
