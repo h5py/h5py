@@ -163,6 +163,9 @@ cdef int set_exception() except -1:
 cdef extern from "stdio.h":
     void *stderr
 
+cdef herr_t print_error_stack(hid_t estack_id, void *stream) noexcept:
+    return H5Eprint(estack_id, stream)
+
 cdef err_cookie _error_handler  # Store error handler used by h5py
 _error_handler.func = NULL
 _error_handler.data = NULL
@@ -179,7 +182,7 @@ def silence_errors():
 
 def unsilence_errors():
     """ Re-enable HDF5's automatic error printing in this thread """
-    _error_handler.func = <H5E_auto_t> H5Eprint
+    _error_handler.func = <H5E_auto_t> print_error_stack
     _error_handler.data = stderr
     set_default_error_handler()
 
