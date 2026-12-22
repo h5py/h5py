@@ -156,6 +156,14 @@ jobs:
         HDF5_VERSION: 1.14.6
         HDF5_DIR: $(HDF5_CACHE_DIR)/$(HDF5_VERSION)
         H5PY_ENFORCE_COVERAGE: yes
+      py312-hdf522-impi:
+        python.version: '3.12'
+        python.architecture: 'x64'
+        HDF5_VERSION: 2.2.0
+        HDF5_DIR: $(HDF5_CACHE_DIR)/$(HDF5_VERSION)
+        HDF5_MPI: ON
+        H5PY_IMPI: ON
+        IMPI_VERSION: 2021.19.1
     maxParallel: 4
 
   steps:
