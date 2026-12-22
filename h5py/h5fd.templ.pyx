@@ -199,38 +199,22 @@ cdef herr_t H5FD_fileobj_flush(H5FD_t *_f, hid_t dxpl, hbool_t closing) except -
 cdef H5FD_class_t info
 memset(&info, 0, sizeof(info))
 
-# Cython doesn't support "except X" in casting definition currently
-ctypedef herr_t (*file_free_func_ptr)(void *) except -1
-
-ctypedef herr_t (*file_close_func_ptr)(H5FD_t *) except -1
-ctypedef haddr_t (*file_get_eoa_func_ptr)(const H5FD_t *, H5FD_mem_t) noexcept
-ctypedef herr_t (*file_set_eof_func_ptr)(H5FD_t *, H5FD_mem_t, haddr_t) noexcept
-ctypedef haddr_t (*file_get_eof_func_ptr)(const H5FD_t *, H5FD_mem_t) except -1
-ctypedef herr_t (*file_read_func_ptr)(H5FD_t *, H5FD_mem_t, hid_t, haddr_t, size_t, void*) except -1
-ctypedef herr_t (*file_write_func_ptr)(H5FD_t *, H5FD_mem_t, hid_t, haddr_t, size_t, const void*) except -1
-ctypedef herr_t (*file_truncate_func_ptr)(H5FD_t *, hid_t, hbool_t) except -1
-ctypedef herr_t (*file_flush_func_ptr)(H5FD_t *, hid_t, hbool_t) except -1
-
-
 info.name = 'fileobj'
 info.maxaddr = libc.stdint.SIZE_MAX - 1
 info.fc_degree = H5F_CLOSE_WEAK
 info.fapl_size = sizeof(PyObject *)
-info.fapl_get = <void *(*)(H5FD_t *)>H5FD_fileobj_fapl_get
-info.fapl_copy = <void *(*)(const void *)>H5FD_fileobj_fapl_copy
-
-info.fapl_free = <file_free_func_ptr>H5FD_fileobj_fapl_free
-
-info.open = <H5FD_t *(*)(const char *name, unsigned flags, hid_t fapl, haddr_t maxaddr)>H5FD_fileobj_open
-
-info.close = <file_close_func_ptr>H5FD_fileobj_close
-info.get_eoa = <file_get_eoa_func_ptr>H5FD_fileobj_get_eoa
-info.set_eoa = <file_set_eof_func_ptr>H5FD_fileobj_set_eoa
-info.get_eof = <file_get_eof_func_ptr>H5FD_fileobj_get_eof
-info.read = <file_read_func_ptr>H5FD_fileobj_read
-info.write = <file_write_func_ptr>H5FD_fileobj_write
-info.truncate = <file_truncate_func_ptr>H5FD_fileobj_truncate
-info.flush = <file_flush_func_ptr>H5FD_fileobj_flush
+info.fapl_get = H5FD_fileobj_fapl_get
+info.fapl_copy = H5FD_fileobj_fapl_copy
+info.fapl_free = H5FD_fileobj_fapl_free
+info.open = H5FD_fileobj_open
+info.close = H5FD_fileobj_close
+info.get_eoa = H5FD_fileobj_get_eoa
+info.set_eoa = H5FD_fileobj_set_eoa
+info.get_eof = H5FD_fileobj_get_eof
+info.read = H5FD_fileobj_read
+info.write = H5FD_fileobj_write
+info.truncate = H5FD_fileobj_truncate
+info.flush = H5FD_fileobj_flush
 # H5FD_FLMAP_DICHOTOMY
 info.fl_map = [H5FD_MEM_SUPER,  # default
                H5FD_MEM_SUPER,  # super
