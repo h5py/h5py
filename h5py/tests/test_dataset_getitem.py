@@ -595,6 +595,24 @@ class TestVeryLargeArray(TestCase):
         self.assertEqual(self.dset.size, 2**31)
 
 
+@pytest.mark.parametrize("axis", [0, 1])
+@pytest.mark.parametrize("step, perturb", [(1, False), (3, False), (3, True)])
+def test_spaced_index_array_reads_and_writes(writable_file, axis, step, perturb):
+    data = np.arange(70 * 74).reshape(70, 74)
+    dset = writable_file.create_dataset("data", data=data, chunks=(9, 11))
+    indices = np.arange(2, 65, step)
+    if perturb:
+        # The endpoints and initial stride still look regular.
+        indices[len(indices) // 2] += 1
+    key = (indices, slice(1, 20, 2)) if axis == 0 else (slice(1, 20, 2), indices)
+
+    np.testing.assert_array_equal(dset[key], data[key])
+    expected = data[key] + 1000
+    dset[key] = expected
+    data[key] = expected
+    np.testing.assert_array_equal(dset[...], data)
+
+
 def test_read_no_fill_value(writable_file):
     # With FILL_TIME_NEVER, HDF5 doesn't write zeros in the output array for
     # unallocated chunks. If we read into uninitialized memory, it can appear

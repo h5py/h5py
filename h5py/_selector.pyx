@@ -80,7 +80,8 @@ cdef class Selector:
             bint seen_ellipsis = False
             int dim_ix = -1
             hsize_t l
-            ndarray array_arg
+            ndarray array_arg, delta
+            bint regular_array = False
 
         # If no explicit ellipsis, implicit ellipsis is after args
         nargs = ellipsis_ix = len(args)
@@ -212,13 +213,23 @@ cdef class Selector:
                     msg = f"Fancy indexing out of range for (0-{l-1})"
                 raise IndexError(msg)
 
-            if np.any(np.diff(a) <= 0):
+            delta = np.diff(a)
+            if np.any(delta <= 0):
                 raise TypeError("Indexing elements must be in increasing order")
 
             array_ix = dim_ix
             array_arg = a
             self.start[dim_ix] = 0
             self.stride[dim_ix] = 1
+            # A regularly spaced array is one hyperslab, even if the caller
+            # obtained its indices from a mask rather than using a slice.
+            if a.size >= 16:
+                step = int(a[1]) - int(a[0])
+                if (step > 0 and int(a[-1]) - int(a[0]) == step * (a.size - 1)
+                        and np.all(delta == step)):
+                    self.start[dim_ix] = a[0]
+                    self.stride[dim_ix] = step
+                    regular_array = True
             self.count[dim_ix] = a.shape[0]
             self.block[dim_ix] = 1
             self.scalar[dim_ix] = False
@@ -236,12 +247,12 @@ cdef class Selector:
         if nargs == 0:
             H5Sselect_all(self.space)
             self.is_fancy = False
-        elif array_ix != -1:
+        elif array_ix != -1 and not regular_array:
             self.select_fancy(array_ix, array_arg)
             self.is_fancy = True
         else:
             H5Sselect_hyperslab(self.space, H5S_SELECT_SET, self.start, self.stride, self.count, self.block)
-            self.is_fancy = False
+            self.is_fancy = regular_array
         return True
 
     cdef build_fancy_hyperslab(self, space, ndarray array_arg, int array_ix, hsize_t* tmp_start, hsize_t* tmp_count):
