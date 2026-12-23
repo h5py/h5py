@@ -40,7 +40,9 @@ CMAKE_CONFIGURE_CMD = [
     "-DHDF5_BUILD_HL_LIB=ON",
     "-DHDF5_BUILD_TOOLS:BOOL=OFF",
     "-DHDF5_BUILD_UTILS:BOOL=OFF",
-
+    # By default HDF5 also searches lib\plugin in the install prefix for plugin DLLs.
+    # For the wheels, that is a folder of the machine which built them.
+    r"-DH5_DEFAULT_PLUGINDIR:STRING=%ALLUSERSPROFILE%\\hdf5\\lib\\plugin",
 ]
 if ZLIB_ROOT:
     ## ZLIB includes based on source build layout
