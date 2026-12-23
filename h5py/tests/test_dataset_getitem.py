@@ -599,7 +599,7 @@ class TestVeryLargeArray(TestCase):
 @pytest.mark.parametrize("step, perturb", [(1, False), (3, False), (3, True)])
 def test_spaced_index_array_reads_and_writes(writable_file, axis, step, perturb):
     data = np.arange(70 * 74).reshape(70, 74)
-    dset = writable_file.create_dataset("data", data=data, chunks=(9, 11))
+    dset = writable_file.create_dataset(None, data=data, chunks=(9, 11))
     indices = np.arange(2, 65, step)
     if perturb:
         # The endpoints and initial stride still look regular.
