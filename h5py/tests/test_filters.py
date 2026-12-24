@@ -16,6 +16,7 @@ import numpy as np
 import h5py
 
 from .common import ut, TestCase, is_main_thread, make_name
+from .._hl.filters import guess_chunk
 
 
 class TestFilters(TestCase):
@@ -96,3 +97,15 @@ def test_filters_available():
     assert 'gzip' in h5py.filters.encode
     assert 'lzf' in h5py.filters.decode
     assert 'lzf' in h5py.filters.encode
+
+
+def test_guess_chunk_negative_shape():
+    # A negative dimension used to make guess_chunk loop forever:
+    # log10 of a negative size is NaN, so no stopping condition fired.
+    for shape in [(-5,), (10, -3)]:
+        try:
+            guess_chunk(shape, None, 8)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"guess_chunk{shape} did not raise")
