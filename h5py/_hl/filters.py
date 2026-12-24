@@ -365,7 +365,7 @@ def guess_chunk(shape, maxshape, typesize):
         raise ValueError("Chunks not allowed for scalar datasets.")
 
     chunks = np.array(shape, dtype='=f8')
-    if not np.all(np.isfinite(chunks)):
+    if not np.all(np.isfinite(chunks)) or np.any(chunks < 0):
         raise ValueError("Illegal value in chunk tuple")
 
     # Determine the optimal chunk size in bytes using a PyTables expression.
