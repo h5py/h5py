@@ -71,11 +71,11 @@ jobs:
         HDF5_VERSION: 2.0.0
         HDF5_DIR: $(HDF5_CACHE_DIR)/$(HDF5_VERSION)
         H5PY_ENFORCE_COVERAGE: yes
-      py314-deps-hdf5-2_2:
+      py314-deps-hdf5-2_3:
         python.version: '3.14'
         python.architecture: 'x64'
         TOXENV: py314-test-deps
-        HDF5_VERSION: 2.2.0
+        HDF5_VERSION: 2.3.1
         HDF5_DIR: $(HDF5_CACHE_DIR)/$(HDF5_VERSION)
         H5PY_ENFORCE_COVERAGE: yes
     # do mpi tests
