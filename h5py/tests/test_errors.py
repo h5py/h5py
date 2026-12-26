@@ -11,6 +11,7 @@
     Tests the h5py.File object.
 """
 
+import gc
 import threading
 
 import pytest
@@ -87,3 +88,50 @@ def test_thread_hdf5_silence_error_attr(tmp_path, capfd):
     captured = capfd.readouterr()
     assert captured.err == ''
     assert captured.out == ''
+
+
+@pytest.mark.thread_unsafe(reason="Modifies GC thresholds")
+def test_set_exception_with_gc(tmp_path):
+    """Verify set_exception handles GC running during error translation."""
+    path = tmp_path / 'f.h5'
+    missing_path = tmp_path / 'nonexistent.h5'
+    with h5py.File(path, 'w'):
+        pass
+
+    old_thresholds = gc.get_threshold()
+    was_enabled = gc.isenabled()
+
+    def _run_with_gc_cycles(fn):
+        for n in range(20):
+            gc.disable()
+            for _ in range(4):
+                cycle = [h5py.File(path, 'r')]
+                cycle.append(cycle)
+            del cycle
+            gc.set_threshold(gc.get_count()[0] + n, 1000, 1000)
+            gc.enable()
+            fn()
+            gc.collect()
+
+    try:
+        with h5py.File(path, 'r') as f:
+            def _check_missing_key():
+                with pytest.raises(
+                    KeyError, match=r'Unable to open object.*missing'
+                ):
+                    f['missing']
+
+            _run_with_gc_cycles(_check_missing_key)
+
+        def _check_missing_file():
+            with pytest.raises(FileNotFoundError):
+                h5py.File(missing_path, 'r')
+
+        _run_with_gc_cycles(_check_missing_file)
+    finally:
+        gc.collect()
+        gc.set_threshold(*old_thresholds)
+        if was_enabled:
+            gc.enable()
+        else:
+            gc.disable()
