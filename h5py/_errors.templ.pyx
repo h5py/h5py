@@ -105,8 +105,12 @@ cdef herr_t walk_cb(unsigned int n, const H5E_error_t *desc, void *e) noexcept n
 cdef int set_exception() except -1:
 
     cdef err_data_t err
+    cdef H5E_major_t maj_num
+    cdef H5E_minor_t min_num
     cdef const char *desc = NULL          # Note: HDF5 forbids freeing these
     cdef const char *desc_bottom = NULL
+    cdef bytes desc_bytes
+    cdef bytes desc_bottom_bytes
 
     if PyErr_Occurred():
         # An exception was already set, e.g. by a Python callback within the
@@ -114,10 +118,14 @@ cdef int set_exception() except -1:
         # exception propagate.
         return 1
 
+    # Walk the HDF5 error stack and copy descriptions before any Python
+    # container allocations that could trigger cyclic GC and clear the stack.
+
     # First, extract the major & minor error codes from the top of the
     # stack, along with the top-level error description
 
     err.n = -1
+    err.err.desc = NULL
 
     if H5Ewalk(<hid_t>H5E_DEFAULT, H5E_WALK_UPWARD, walk_cb, &err) < 0:
         raise RuntimeError("Failed to walk error stack")
@@ -125,9 +133,8 @@ cdef int set_exception() except -1:
     if err.n < 0:   # No HDF5 exception information found
         return 0
 
-    eclass = _minor_table.get(err.err.min_num, RuntimeError)
-    eclass = _exact_table.get((err.err.maj_num, err.err.min_num), eclass)
-
+    maj_num = err.err.maj_num
+    min_num = err.err.min_num
     desc = err.err.desc
     if desc is NULL:
         raise RuntimeError("Failed to extract top-level error description")
@@ -135,6 +142,7 @@ cdef int set_exception() except -1:
     # Second, retrieve the bottom-most error description for additional info
 
     err.n = -1
+    err.err.desc = NULL
 
     if H5Ewalk(<hid_t>H5E_DEFAULT, H5E_WALK_DOWNWARD, walk_cb, &err) < 0:
         raise RuntimeError("Failed to walk error stack")
@@ -143,12 +151,20 @@ cdef int set_exception() except -1:
     if desc_bottom is NULL:
         raise RuntimeError("Failed to extract bottom-level error description")
 
-    msg = b"%b (%b)" % (bytes(desc).capitalize(), bytes(desc_bottom))
+    # Copy both C strings into Python bytes before dict/tuple/regex operations
+    # (PyBytes_FromString does not allocate GC-tracked containers).
+    desc_bytes = desc
+    desc_bottom_bytes = desc_bottom
+
+    eclass = _minor_table.get(min_num, RuntimeError)
+    eclass = _exact_table.get((maj_num, min_num), eclass)
+
+    msg = b"%b (%b)" % (desc_bytes.capitalize(), desc_bottom_bytes)
 
     # Finally, set the exception.  We do this with a Python C function
     # so that the traceback doesn't point here.
 
-    m = re.search(b'errno\s*=\s*(\d+)', desc_bottom)
+    m = re.search(rb'errno\s*=\s*(\d+)', desc_bottom_bytes)
     if m and eclass is OSError:
         # Python can automatically create an appropriate OSError subclass
         # (e.g. FileNotFoundError) given the POSIX errno (e.g. ENOENT)
