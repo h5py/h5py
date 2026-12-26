@@ -117,7 +117,7 @@ def test_set_exception_with_gc(tmp_path):
         with h5py.File(path, 'r') as f:
             def _check_missing_key():
                 with pytest.raises(
-                    KeyError, match=r'Unable to open object.*missing'
+                    KeyError, match=r'Unable to (synchronously )?open object.*missing'
                 ):
                     f['missing']
 
