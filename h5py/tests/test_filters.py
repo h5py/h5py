@@ -89,7 +89,7 @@ def test_false_disables_filters(writable_file):
     # compression=0 would enable gzip at level 0.
     data = np.array([1.234, 5.678])
     ds = writable_file.create_dataset(
-        make_name(), data=data, scaleoffset=False, compression=False
+        make_name("array"), data=data, scaleoffset=False, compression=False
     )
     assert ds.scaleoffset is None
     assert ds.compression is None
@@ -99,7 +99,7 @@ def test_false_disables_filters(writable_file):
     # Scalar datasets don't support filters at all, so False
     # options should not make creating one fail either.
     scalar = writable_file.create_dataset(
-        make_name(), data=1.234, scaleoffset=False, compression=False
+        make_name("scalar"), data=1.234, scaleoffset=False, compression=False
     )
     assert scalar.scaleoffset is None
     assert scalar.compression is None
