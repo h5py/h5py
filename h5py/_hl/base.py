@@ -106,6 +106,61 @@ def is_float16_dtype(dt):
     return dt.kind == 'f' and dt.itemsize == 2
 
 
+def needs_utf8_encoding(data, dtype):
+    """True if data is made of str objects, and dtype is fixed-length UTF-8"""
+    string_info = None if dtype is None else h5t.check_string_dtype(dtype)
+    return (
+        string_info is not None
+        and string_info.encoding == 'utf-8'
+        and string_info.length is not None
+        and find_item_type(data) in STR_TYPES
+    )
+
+
+def _fixed_utf8_to_object(dtype):
+    """Replace fixed-length UTF-8 strings in a (compound) dtype with object"""
+    if dtype.subdtype is not None:
+        return np.dtype((_fixed_utf8_to_object(dtype.base), dtype.shape))
+    if dtype.names is not None:
+        return np.dtype([(n, _fixed_utf8_to_object(dtype[n])) for n in dtype.names])
+    if dtype.kind == 'S' and h5t.check_string_dtype(dtype).encoding == 'utf-8':
+        return np.dtype(object)
+    return dtype
+
+
+def asarray_utf8(data, dtype):
+    """Like np.asarray(), but can put any str in fixed-length UTF-8 strings
+
+    Numpy's normal conversion only handles ASCII characters, but when the
+    destination is UTF-8, we want to allow any unicode. This includes UTF-8
+    fields inside compound dtypes.
+
+    This *doesn't* handle numpy fixed-length unicode data ('U' dtype),
+    as HDF5 has no equivalent, and converting fixed length UTF-32
+    to variable length UTF-8 would obscure what's going on.
+    """
+    if needs_utf8_encoding(data, dtype):
+        str_array = np.asarray(data, order='C', dtype=object)
+        # Ragged input gives an array of lists; leave numpy to reject those
+        return np.array([
+            s.encode('utf-8') if isinstance(s, str) else s for s in str_array.flat
+        ], dtype=dtype).reshape(str_array.shape)
+
+    try:
+        return np.asarray(data, order='C', dtype=dtype)
+    except UnicodeEncodeError:
+        if dtype is None or dtype.names is None:
+            raise
+
+    # Non-ASCII text in a compound dtype: let numpy unpack the records with str
+    # objects left as they are, and then convert one field at a time.
+    records = np.asarray(data, order='C', dtype=_fixed_utf8_to_object(dtype))
+    arr = np.zeros(records.shape, dtype=dtype)
+    for name in dtype.names:
+        arr[name] = asarray_utf8(records[name], dtype[name].base)
+    return arr
+
+
 def array_for_new_object(data, specified_dtype=None):
     """Prepare an array from data used to create a new dataset or attribute"""
 
@@ -118,14 +173,18 @@ def array_for_new_object(data, specified_dtype=None):
     # https://github.com/h5py/h5py/issues/819
     if is_float16_dtype(specified_dtype):
         as_dtype = specified_dtype
-    elif not isinstance(data, np.ndarray) and (specified_dtype is not None):
+    elif (specified_dtype is not None) and (
+        not isinstance(data, np.ndarray)
+        or needs_utf8_encoding(data, specified_dtype)
+    ):
         # If we need to convert e.g. a list to an array, don't leave numpy
-        # to guess a dtype we already know.
+        # to guess a dtype we already know. HDF5 can't convert str objects to
+        # fixed-length strings, so those are converted here as well.
         as_dtype = specified_dtype
     else:
         as_dtype = guess_dtype(data)
 
-    data = np.asarray(data, order="C", dtype=as_dtype)
+    data = asarray_utf8(data, as_dtype)
 
     # In most cases, this does nothing. But if data was already an array,
     # and as_dtype is a tagged h5py dtype (e.g. for an object array of strings),

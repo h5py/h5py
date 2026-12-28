@@ -228,8 +228,11 @@ class AttributeManager(base.MutableMappingHDF5, base.CommonStateObject):
 
                 # If the input data is already an array, let HDF5 do the conversion.
                 # If it's a list or similar, don't make numpy guess a dtype for it.
-                dt = None if isinstance(value, numpy.ndarray) else attr.dtype
-                value = numpy.asarray(value, order='C', dtype=dt)
+                if (isinstance(value, numpy.ndarray)
+                        and not base.needs_utf8_encoding(value, attr.dtype)):
+                    value = numpy.asarray(value, order='C')
+                else:
+                    value = base.asarray_utf8(value, attr.dtype)
 
                 # Allow the case of () <-> (1,)
                 if (value.shape != attr.shape) and not \
