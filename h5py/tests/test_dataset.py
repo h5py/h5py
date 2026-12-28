@@ -2829,7 +2829,7 @@ def test_array_nd(view_getter, make_ds, writable_file):
 
 @pytest.mark.parametrize("shape", [(), (0,), (4,), (2, 3)])
 def test_asarray_array_dtype(writable_file, shape):
-    ds = writable_file.create_dataset('vectors', shape=shape, dtype=('>f4', (2,)))
+    ds = writable_file.create_dataset(make_name(), shape=shape, dtype=('>f4', (2,)))
     expected = np.arange(ds.size * 2, dtype='>f4').reshape(shape + (2,))
     if ds.size:
         ds[()] = expected
@@ -2848,7 +2848,7 @@ def test_asarray_array_dtype(writable_file, shape):
 
 def test_asarray_nested_array_dtype(writable_file):
     dtype = np.dtype((np.dtype(('i4', (2,))), (3,)))
-    ds = writable_file.create_dataset('vectors', shape=(4,), dtype=dtype)
+    ds = writable_file.create_dataset(make_name(), shape=(4,), dtype=dtype)
     converted = np.asarray(ds, dtype='f8')
     assert converted.dtype == np.dtype('f8')
     np.testing.assert_array_equal(converted, np.zeros((4, 3, 2)))
@@ -2859,7 +2859,7 @@ def test_array_subarray_field(writable_file, shape):
     data = np.zeros(shape, dtype=[('index', 'i4'), ('xy', 'f4', (2,))])
     xy = data['xy']
     xy[...] = np.arange(xy.size).reshape(xy.shape)
-    ds = writable_file.create_dataset('points', data=data)
+    ds = writable_file.create_dataset(make_name(), data=data)
 
     view = ds.fields('xy')
     result = np.asarray(view)
