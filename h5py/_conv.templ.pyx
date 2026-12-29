@@ -737,10 +737,12 @@ cdef int conv_vlen2ndarray(void* ipt,
     # so we fall back on copying directly to the underlying buffer
     # of a new ndarray for other types.
 
-    if elem_dtype.kind in b"biufcmMO":
+    if (elem_dtype.kind in b"biufcmMO"
+            and cnp.PyDataType_ISNOTSWAPPED(elem_dtype)):
         # type_num is enough to create an array for these dtypes
         ndarray = cnp.PyArray_SimpleNewFromData(1, dims, elem_dtype.type_num, data)
-    elif not elem_dtype.hasobject:
+    elif (not elem_dtype.hasobject
+            and cnp.PyDataType_ISNOTSWAPPED(elem_dtype)):
         # This covers things like string dtypes and simple compound dtypes,
         # which can't be used with SimpleNewFromData.
         # Cython doesn't expose NumPy C-API functions
@@ -753,6 +755,7 @@ cdef int conv_vlen2ndarray(void* ipt,
     else:
         # Compound dtypes containing object fields: frombuffer() refuses these,
         # so we'll fall back to allocating a new array and copying the data in.
+        # Non-native byte order also comes here, as type_num doesn't record it.
         ndarray = np.empty(size, dtype=elem_dtype)
         memcpy(PyArray_DATA(ndarray), data, itemsize * size)
 
