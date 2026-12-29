@@ -302,6 +302,32 @@ class SimpleSelection(Selection):
             yield self._id
         else:
             sid = self._id.copy()
+            # A MultiBlockSlice's packed logical positions are not generally
+            # affine in the physical indices. Recover its actual block geometry
+            # before constructing the selections for broadcasting.
+            if sid.get_select_type() == h5s.SEL_HYPERSLABS:
+                hstart, hstride, hcount, hblock = sid.get_regular_hyperslab()
+                if any(b > 1 for b in hblock):
+                    # An axis is either copied in full, or broadcast from one
+                    # element (expand_shape has already checked this).
+                    stride = tuple(s if n == t else 1 for s, n, t in
+                                   zip(hstride, count, tshape, strict=True))
+                    nblocks = tuple(b if n == t else 1 for b, n, t in
+                                    zip(hcount, count, tshape, strict=True))
+                    block = tuple(b if n == t else 1 for b, n, t in
+                                  zip(hblock, count, tshape, strict=True))
+                    sid.select_hyperslab((0,)*rank, nblocks, stride, block)
+                    for idx in range(nchunks):
+                        offset = tuple(
+                            s if n == t else s + (int(k)//b)*st + int(k)%b
+                            for k, s, n, t, b, st in zip(
+                                np.unravel_index(idx, chunks),
+                                hstart, count, tshape, hblock, hstride, strict=True
+                            )
+                        )
+                        sid.offset_simple(offset)
+                        yield sid
+                    return
             sid.select_hyperslab((0,)*rank, tshape, step)
             for idx in range(nchunks):
                 offset = tuple(x*y*z + s for x, y, z, s in zip(np.unravel_index(idx, chunks), tshape, step, start, strict=True))
