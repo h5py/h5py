@@ -134,6 +134,24 @@ On the other hand, writing data to a dataset can be done independently::
     >>> if rank > 2:
     ...     dset[rank] = 42   # this is fine
 
+Reading metadata is independent by default, so each process reads it from the
+file for itself.  With many processes this can be slow, and HDF5 can do these
+reads collectively instead.  ``h5py.File`` has no option for this, so open the
+file with the low-level API::
+
+    >>> fapl = h5py.h5p.create(h5py.h5p.FILE_ACCESS)
+    >>> fapl.set_fapl_mpio(MPI.COMM_WORLD, MPI.INFO_NULL)
+    >>> fapl.set_all_coll_metadata_ops(True)
+    >>> fid = h5py.h5f.open(b'parallel_test.hdf5', h5py.h5f.ACC_RDONLY, fapl=fapl)
+    >>> f = h5py.File(fid)
+
+Every process must then take part in any operation that may read metadata,
+including opening a group or dataset; otherwise the program can hang.
+
+Metadata writes have their own setting, ``fapl.set_coll_metadata_write(True)``.
+A file opened read-only, as above, writes no metadata, so there it has no
+effect.  Set it when opening a file for writing, with ``h5py.h5f.ACC_RDWR``.
+
 
 MPI atomic mode
 ---------------
