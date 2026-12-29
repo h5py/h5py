@@ -780,6 +780,30 @@ def test_compound_vlen_member_fillvalue(dt, fill, tmp_path):
         np.testing.assert_array_equal(dset[1]['b'], fill[1])
 
 
+@pytest.mark.skipif(h5py.version.hdf5_version_tuple < (2, 3, 0),
+                    reason="Segfaults with HDF5 < 2.3.0")
+def test_compound_vlen_read_after_closing_other_handle(tmp_path):
+    """ Closing one handle to a file leaves vlen data readable through another
+
+    HDF5 shares the datatype between open handles to a dataset, and vlen
+    members kept a pointer to the file handle which was closed (GH2987).
+    """
+    path = tmp_path / 'compound_vlen.h5'
+    dt = np.dtype([('num', 'i4'), ('text', h5py.string_dtype())])
+    data = np.array([(1, b'one'), (2, b'two')], dtype=dt)
+    with File(path, 'w') as f:
+        f['x'] = data
+
+    with File(path, 'r') as f1:
+        ds1 = f1['x']
+        f2 = File(path, 'r')
+        ds2 = f2['x']  # Opened while ds1 is open, so it shares ds1's datatype
+
+    with f2:
+        np.testing.assert_array_equal(ds2[:], data)
+        np.testing.assert_array_equal(ds2.fields('num')[:], data['num'])
+
+
 @pytest.mark.thread_unsafe(reason="sometimes fails with >= 8 threads")
 def test_vlen_fillvalue_from_created_file():
     """ A vlen fill value written by another tool reads back
