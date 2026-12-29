@@ -1102,8 +1102,12 @@ class Dataset(HLObject):
                 mismatch = ", ".join('"%s"'%x for x in mismatch)
                 raise ValueError("Illegal slicing argument (fields %s not in dataset type)" % mismatch)
 
-            # Write non-compound source into a single dataset field
-            if len(names) == 1 and val.dtype.fields is None:
+            # Write non-compound source into a single dataset field, or a compound
+            # source into a compound field, matching the fields inside it
+            inner_names = self.dtype.fields[names[0]][0].names or ()
+            if len(names) == 1 and (val.dtype.fields is None or (
+                    names[0] not in val.dtype.names
+                    and any(x in inner_names for x in val.dtype.names))):
                 subtype = h5t.py_create(val.dtype)
                 mtype = h5t.create(h5t.COMPOUND, subtype.get_size())
                 mtype.insert(self._e(names[0]), 0, subtype)

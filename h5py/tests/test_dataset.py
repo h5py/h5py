@@ -1995,6 +1995,38 @@ class TestCompound(BaseDataset):
                               np.array([b'same'] * 3, dtype=object))
         self.assertArrayEqual(outdata['a_float'], np.array([1.0, 2.0, 3.0]))
 
+    def test_assign_nested_compound_field(self):
+        """ Write a structured array to a field which is itself compound """
+        dt_pos = np.dtype([('x', np.float64), ('y', np.float64)])
+        dt = np.dtype([('id', np.int32), ('pos', dt_pos)])
+        expected = np.zeros(3, dtype=dt)
+        expected['id'] = [1, 2, 3]
+        ds = self.f.create_dataset(make_name(), data=expected)
+
+        pos = np.array([(1, 2), (3, 4), (5, 6)], dtype=dt_pos)
+        ds['pos'] = pos
+        expected['pos'] = pos
+        np.testing.assert_array_equal(ds[:], expected)
+
+        ds['pos', 0:1] = pos[2:]
+        expected['pos'][0:1] = pos[2:]
+        np.testing.assert_array_equal(ds[:], expected)
+
+        # Reading a field and writing it back
+        ds['pos'] = ds['pos'][::-1]
+        expected['pos'] = expected['pos'][::-1].copy()
+        np.testing.assert_array_equal(ds[:], expected)
+
+        # A source which has the named field still supplies just that field
+        ds['pos'] = np.zeros(3, dtype=dt)
+        expected['pos'] = np.zeros(3, dtype=dt_pos)
+        np.testing.assert_array_equal(ds[:], expected)
+
+        # No field names in common
+        with self.assertRaises(ValueError):
+            ds['pos'] = np.ones(3, dtype=[('a', np.float64), ('b', np.float64)])
+        np.testing.assert_array_equal(ds[:], expected)
+
     def test_fields(self):
         dt = np.dtype([
             ('x', np.float64),
