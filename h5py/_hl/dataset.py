@@ -371,6 +371,28 @@ class FieldsView(AbstractView):
         return data
 
 
+def is_array_of_vlen(val, base):
+    """Check if val is an object array holding one vlen sequence per item
+
+    base is the base type of the vlen dtype, from h5t.check_vlen_dtype().
+    """
+    # None, str & bytes mean that the dataset doesn't hold vlen sequences
+    if not isinstance(base, numpy.dtype):
+        return False
+    if isinstance(h5t.check_vlen_dtype(base), numpy.dtype):
+        # Nested vlen: an array of sequences is a single element
+        return False
+    if not isinstance(val, numpy.ndarray) or val.dtype.kind != 'O' or val.size == 0:
+        return False
+
+    # With a compound base type, a tuple is one record, not a sequence
+    seq_types = (list, tuple) if base.fields is None else list
+    return all(
+        isinstance(x, seq_types) or (isinstance(x, numpy.ndarray) and x.ndim > 0)
+        for x in val.flat
+    )
+
+
 def readtime_dtype(basetype, names):
     """Make a NumPy compound dtype with a subset of available fields"""
     if basetype.names is None:  # Names provided, but not compound
@@ -1015,7 +1037,13 @@ class Dataset(HLObject):
         # Generally we try to avoid converting the arrays on the Python
         # side.  However, for compound literals this is unavoidable.
         vlen = h5t.check_vlen_dtype(self.dtype)
-        if vlen is not None and vlen not in (bytes, str):
+        if is_array_of_vlen(val, vlen):
+            # Convert item by item, so NumPy can't merge sequences of equal length
+            tmp = numpy.empty(val.shape, dtype=self.dtype)
+            for i, x in enumerate(val.flat):
+                tmp.flat[i] = numpy.asarray(x, dtype=vlen)
+            val = tmp
+        elif vlen is not None and vlen not in (bytes, str):
             try:
                 val = numpy.asarray(val, dtype=vlen)
             except (ValueError, TypeError):

@@ -2258,6 +2258,128 @@ class TestScalarCompound(BaseDataset):
         self.assertEqual(dset['a'].dtype, np.dtype('i'))
 
 
+def object_array(items, shape=None):
+    arr = np.empty(len(items), dtype=object)
+    for i, item in enumerate(items):
+        arr[i] = item
+    return arr if shape is None else arr.reshape(shape)
+
+
+def assert_vlen_equal(actual, expected):
+    """Compare (nested) object arrays, including the shape at each level"""
+    if isinstance(expected, np.ndarray) and expected.dtype.kind == 'O':
+        assert actual.dtype.kind == 'O'
+        assert actual.shape == expected.shape
+        for a, e in zip(actual.flat, expected.flat, strict=True):
+            assert_vlen_equal(a, e)
+    else:
+        assert actual.dtype == expected.dtype
+        np.testing.assert_array_equal(actual, expected)
+
+
+vlen_bases = pytest.mark.parametrize('base', [
+    np.dtype('i4'),
+    np.dtype('f8'),  # np.dtype('f8') == None is True
+    np.dtype([('x', 'i4'), ('y', 'f8')]),
+], ids=['i4', 'f8', 'compound'])
+
+
+@pytest.mark.parametrize('shape, lengths', [
+    ((3,), (2, 2, 2)),
+    ((3,), (1, 1, 1)),
+    ((1,), (2,)),
+    ((2,), (0, 0)),
+    ((2, 2), (1, 1, 1, 1)),
+    ((2, 2), (2, 1, 3, 2)),
+])
+@vlen_bases
+def test_vlen_write_object_array(shape, lengths, base, writable_file):
+    data = object_array(
+        [np.full(n, i + 1, dtype=base) for i, n in enumerate(lengths)], shape
+    )
+    dtype = h5py.vlen_dtype(base)
+    ds = writable_file.create_dataset(make_name("source"), shape, dtype=dtype)
+    ds[...] = data
+    assert_vlen_equal(ds[...], data)
+
+    dst = writable_file.create_dataset(make_name("destination"), shape, dtype=dtype)
+    dst[...] = ds[...]
+    assert_vlen_equal(dst[...], data)
+
+
+@pytest.mark.parametrize('index', [slice(None), [0, 2], np.array([True, False, True])])
+@pytest.mark.parametrize('row_type', [list, tuple])
+def test_vlen_write_object_array_conversion(index, row_type, writable_file):
+    ds = writable_file.create_dataset(make_name(), (3,), dtype=h5py.vlen_dtype('i4'))
+    n = len(ds[index])
+    ds[index] = object_array([row_type([i + 0.5, i + 1.5]) for i in range(n)])
+    expected = object_array([np.array([i, i + 1], dtype='i4') for i in range(n)])
+    assert_vlen_equal(ds[index], expected)
+
+
+@pytest.mark.parametrize('lengths', [(2, 1), (1, 1), (0, 0)])
+def test_vlen_write_object_array_refs(lengths, writable_file):
+    f = writable_file
+    ds = f.create_dataset(make_name(), (2,), dtype=h5py.vlen_dtype(h5py.ref_dtype))
+    ds[...] = object_array([object_array([ds.ref] * n) for n in lengths])
+    assert [[f[ref] for ref in row] for row in ds[...]] == [[ds] * n for n in lengths]
+
+    # An array of references is a single element
+    ds[0] = object_array([f.ref, ds.ref])
+    ds[1] = ds[0]
+    assert [[f[ref] for ref in row] for row in ds[...]] == [[f['/'], ds]] * 2
+
+
+@pytest.mark.parametrize('value, expected', [
+    (np.array([1, 2], dtype=object), [1, 2]),
+    (object_array([np.array(1), np.array(2)]), [1, 2]),
+    (np.array([], dtype=object), []),
+])
+def test_vlen_write_object_array_single_element(value, expected, writable_file):
+    ds = writable_file.create_dataset(make_name(), (2,), dtype=h5py.vlen_dtype('i4'))
+    expected = np.array(expected, dtype='i4')
+    ds[0] = value
+    assert_vlen_equal(ds[0], expected)
+    ds[...] = value  # Broadcast
+    assert_vlen_equal(ds[...], object_array([expected, expected]))
+
+
+def test_vlen_write_object_array_compound_records(writable_file):
+    base = np.dtype([('x', 'i4'), ('y', 'f8')])
+    ds = writable_file.create_dataset(make_name(), (2,), dtype=h5py.vlen_dtype(base))
+    ds[...] = object_array([(1, 2.5), (3, 4.5)])
+    expected = np.array([(1, 2.5), (3, 4.5)], dtype=base)
+    assert_vlen_equal(ds[...], object_array([expected, expected]))
+
+
+@pytest.mark.parametrize('lengths', [(2, 1), (1, 1), (1, 0, 2), (4,), (0,), (0, 0)])
+@vlen_bases
+def test_nested_vlen_write_object_array(lengths, base, writable_file):
+    # An array of sequences is one element, not one element per sequence
+    dtype = h5py.vlen_dtype(h5py.vlen_dtype(base))
+    data = object_array([np.full(n, i + 1, dtype=base) for i, n in enumerate(lengths)])
+
+    ds = writable_file.create_dataset(make_name("x"), (4,), dtype=dtype)
+    ds[0] = data
+    ds[1:2] = data
+    ds[2] = ds[0]
+    assert_vlen_equal(ds[...], object_array([data, data, data, np.array([], dtype=object)]))
+
+    scalar = writable_file.create_dataset(make_name("scalar"), (), dtype=dtype)
+    scalar[()] = data
+    assert_vlen_equal(scalar[()], data)
+
+
+def test_nested_vlen_write_object_array_refs(writable_file):
+    f = writable_file
+    dtype = h5py.vlen_dtype(h5py.vlen_dtype(h5py.ref_dtype))
+    ds = f.create_dataset(make_name(), (2,), dtype=dtype)
+    ds[0] = object_array([object_array([ds.ref] * n) for n in (2, 1, 0)])
+    ds[1] = ds[0]
+    for element in ds[...]:
+        assert [[f[ref] for ref in x] for x in element] == [[ds, ds], [ds], []]
+
+
 class TestVlen(BaseDataset):
     def test_int(self):
         dt = h5py.vlen_dtype(int)
