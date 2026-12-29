@@ -489,6 +489,23 @@ class Test1DFloat(TestCase):
         with self.assertRaises(TypeError):
             self.dset[[-2, -3]]
 
+    def test_indexlist_unsigned(self):
+        """ the order check applies to unsigned index arrays too """
+        for dt in ('u1', 'u2', 'u4', 'u8'):
+            with self.subTest(dtype=dt):
+                self.assertNumpyBehavior(
+                    self.dset, self.data, np.s_[np.array([1, 2, 5], dtype=dt)]
+                )
+                with self.assertRaises(TypeError):
+                    self.dset[np.array([5, 2], dtype=dt)]
+                with self.assertRaises(TypeError):
+                    self.dset[np.array([2, 2], dtype=dt)]
+
+    def test_indexlist_unsigned_write(self):
+        with self.assertRaises(TypeError):
+            self.dset[np.array([5, 2], dtype='u8')] = [-5, -2]
+        np.testing.assert_array_equal(self.dset[:], self.data)
+
     def test_indexlist_repeated(self):
         """ we forbid repeated index values """
         with self.assertRaises(TypeError):
