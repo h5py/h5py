@@ -250,6 +250,44 @@ class TestTypes(BaseAttrs):
         self.assertEqual(tid.get_cset(), h5py.h5t.CSET_UTF8)
         self.assertTrue(tid.is_variable_str())
 
+    def test_fixed_utf8(self):
+        """ Creating & modifying fixed-length UTF-8 attributes with str """
+        dt = h5py.string_dtype(encoding='utf-8', length=8)
+        for i, (data, expected) in enumerate([
+            ('Zürich', 'Zürich'.encode()),
+            (['Paris', 'Zürich'], [b'Paris', 'Zürich'.encode()]),
+            (np.array(['Paris', 'Rome'], dtype=object), [b'Paris', b'Rome']),
+            (np.array(['Paris', 'Zürich'], dtype=object), [b'Paris', 'Zürich'.encode()]),
+            (['1234567ü'], [b'1234567\xc3']),  # Truncated by bytes
+            ([b'Paris', 'Zürich'.encode()], [b'Paris', 'Zürich'.encode()]),
+        ]):
+            name = make_name(f"a{i}")
+            self.f.attrs.create(name, data, dtype=dt)
+            np.testing.assert_array_equal(self.f.attrs[name], expected)
+
+            name = make_name(f"b{i}")
+            self.f.attrs.create(name, np.zeros(np.shape(data), dtype=dt))
+            self.f.attrs.modify(name, data)
+            np.testing.assert_array_equal(self.f.attrs[name], expected)
+            aid = h5py.h5a.open(self.f.id, name.encode('utf-8'))
+            self.assertEqual(aid.get_type().get_cset(), h5py.h5t.CSET_UTF8)
+
+        ascii = h5py.string_dtype(encoding='ascii', length=8)
+        name = make_name("c")
+        with self.assertRaises(UnicodeEncodeError):
+            self.f.attrs.create(name, 'Zürich', dtype=ascii)
+        self.f.attrs.create(name, 'Zurich', dtype=ascii)
+        with self.assertRaises(UnicodeEncodeError):
+            self.f.attrs.modify(name, 'Zürich')
+
+    def test_fixed_utf8_compound(self):
+        dt = np.dtype([('id', 'i4'), ('unit', h5py.string_dtype('utf-8', 8))])
+        name = make_name()
+        self.f.attrs.create(name, [(1, '°C')], dtype=dt)
+        self.assertEqual(self.f.attrs[name][0]['unit'], '°C'.encode())
+        self.f.attrs.modify(name, [(2, 'µm')])
+        self.assertEqual(self.f.attrs[name][0]['unit'], 'µm'.encode())
+
 
 class TestEmpty(BaseAttrs):
 

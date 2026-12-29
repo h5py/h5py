@@ -1790,6 +1790,51 @@ class TestStrings(BaseDataset):
 
         np.testing.assert_array_equal(ds[:8], np.array([s.encode('utf-8')] * 8, dtype='S'))
 
+    def test_fixed_utf8_create(self):
+        """ Creating with data gives the same result as creating, then writing """
+        dt = h5py.string_dtype(encoding='utf-8', length=8)
+        for i, data in enumerate([
+            'Zürich',
+            ['Paris', 'Zürich'],
+            [['a', 'é'], ['b', 'ü']],
+            np.array(['Paris', 'Rome'], dtype=object),
+            np.array(['Paris', 'Zürich'], dtype=object),
+            ['1234567ü', 'ééééé'],  # Truncated by bytes, not characters
+            [b'Paris', 'Zürich'.encode('utf-8')],
+        ]):
+            shape = np.shape(data)
+            expected = self.f.create_dataset(make_name(f"a{i}"), shape, dtype=dt)
+            expected[...] = data
+
+            for ds in [
+                self.f.create_dataset(make_name(f"b{i}"), data=data, dtype=dt),
+                self.f.require_dataset(make_name(f"c{i}"), shape, dt, data=data),
+            ]:
+                self.assertEqual(h5py.check_string_dtype(ds.dtype), ('utf-8', 8))
+                np.testing.assert_array_equal(ds[()], expected[()])
+
+        ds = self.f.create_dataset(make_name("d"), data=['1234567ü'], dtype=dt)
+        self.assertEqual(ds[0], b'1234567\xc3')
+
+    def test_fixed_utf8_create_invalid(self):
+        utf8 = h5py.string_dtype(encoding='utf-8', length=8)
+        ascii = h5py.string_dtype(encoding='ascii', length=8)
+        with self.assertRaises(UnicodeEncodeError):
+            self.f.create_dataset(make_name("a"), data=['Zürich'], dtype=ascii)
+        with self.assertRaises(TypeError):
+            self.f.create_dataset(make_name("b"), data=np.array(['Zürich']), dtype=utf8)
+        with self.assertRaises(ValueError):
+            self.f.create_dataset(make_name("c"), data=[['é'], ['a', 'b']], dtype=utf8)
+
+    def test_fixed_utf8_array_dtype(self):
+        dt = np.dtype((h5py.string_dtype(encoding='utf-8', length=8), (2,)))
+        ds = self.f.create_dataset(make_name(), (2,), dtype=dt)
+        ds[0] = ['Paris', 'Zürich']
+        ds[1] = np.array(['é', 'ü'], dtype=object)
+        np.testing.assert_array_equal(
+            np.char.decode(ds[()], 'utf-8'), [['Paris', 'Zürich'], ['é', 'ü']]
+        )
+
     def test_fixed_utf_8_fillvalue(self):
         """ Vlen unicode dataset handles fillvalue """
         dt = h5py.string_dtype(encoding='utf-8', length=10)
@@ -1994,6 +2039,52 @@ class TestCompound(BaseDataset):
         self.assertArrayEqual(outdata['a_string'],
                               np.array([b'same'] * 3, dtype=object))
         self.assertArrayEqual(outdata['a_float'], np.array([1.0, 2.0, 3.0]))
+
+    def test_fixed_utf8_fields(self):
+        """ Any str can be written to fixed-length UTF-8 fields """
+        utf8 = h5py.string_dtype(encoding='utf-8', length=8)
+        dt = np.dtype([
+            ('id', np.int32),
+            ('city', utf8),
+            ('pair', utf8, (2,)),
+            ('nested', [('unit', utf8), ('code', 'S4')]),
+            ('note', h5py.string_dtype()),
+        ])
+        rows = [
+            (1, 'Zürich', ('é', 'b'), ('µm', 'x'), 'ñ'),
+            (2, '1234567ü', ('c', 'd'), ('°C', 'y'), 'z'),
+        ]
+        expected = np.array([
+            (1, 'Zürich'.encode(), ('é'.encode(), b'b'), ('µm'.encode(), b'x'), 'ñ'.encode()),
+            (2, b'1234567\xc3', (b'c', b'd'), ('°C'.encode(), b'y'), b'z'),
+        ], dtype=dt)
+
+        def check(ds):
+            out = ds[()]
+            for name in dt.names:
+                np.testing.assert_array_equal(out[name], expected[name])
+
+        # Whole rows
+        check(self.f.create_dataset(make_name("a"), data=rows, dtype=dt))
+        ds = self.f.create_dataset(make_name("b"), (2,), dtype=dt)
+        ds[:] = rows
+        check(ds)
+        ds = self.f.create_dataset(make_name("c"), (2,), dtype=dt)
+        ds[0] = rows[0]
+        ds[1] = rows[1]
+        check(ds)
+
+        # One field at a time
+        ds['city'] = 'ø'
+        np.testing.assert_array_equal(ds['city'], ['ø'.encode()] * 2)
+        ds['city'] = ['Zürich', '1234567ü']
+        ds['pair'] = np.array([['é', 'b'], ['c', 'd']], dtype=object)
+        check(ds)
+
+        # ASCII fields still only accept ASCII
+        with self.assertRaises(UnicodeEncodeError):
+            ds[0] = (1, 'Zürich', ('é', 'b'), ('µm', 'é'), 'ñ')
+        check(ds)
 
     def test_fields(self):
         dt = np.dtype([

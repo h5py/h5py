@@ -21,8 +21,8 @@ import numpy
 from .. import h5, h5s, h5t, h5r, h5d, h5p, h5fd, h5ds, _selector
 from ..h5py_warnings import H5pyDeprecationWarning
 from .base import (
-    array_for_new_object, cached_property, Empty, find_item_type, HLObject,
-    phil, product, STR_TYPES, with_phil,
+    array_for_new_object, asarray_utf8, cached_property, Empty, HLObject,
+    needs_utf8_encoding, phil, product, with_phil,
 )
 from . import filters
 from . import selections as sel
@@ -1048,7 +1048,7 @@ class Dataset(HLObject):
                 dtype = self.dtype
                 cast_compound = False
 
-            val = numpy.asarray(val, dtype=dtype.base, order='C')
+            val = asarray_utf8(val, dtype.base)
             if cast_compound:
                 cast_dtype = numpy.dtype([(names[0], dtype)])
                 cast_shape = val.shape[:len(val.shape) - len(dtype.shape)]
@@ -1060,25 +1060,13 @@ class Dataset(HLObject):
                     val = tmp
                 else:
                     val = val.view(cast_dtype).reshape(cast_shape)
-        elif (self.dtype.kind == 'S'
-              and (h5t.check_string_dtype(self.dtype).encoding == 'utf-8')
-              and (find_item_type(val) in STR_TYPES)
-        ):
-            # Writing str objects to a fixed-length UTF-8 string dataset.
-            # Numpy's normal conversion only handles ASCII characters, but
-            # when the destination is UTF-8, we want to allow any unicode.
-            # This *doesn't* handle numpy fixed-length unicode data ('U' dtype),
-            # as HDF5 has no equivalent, and converting fixed length UTF-32
-            # to variable length UTF-8 would obscure what's going on.
-            str_array = numpy.asarray(val, order='C', dtype=object)
-            val = numpy.array([
-                s.encode('utf-8') for s in str_array.flat
-            ], dtype=self.dtype).reshape(str_array.shape)
-        else:
+        elif (isinstance(val, numpy.ndarray)
+              and not needs_utf8_encoding(val, self.dtype.base)):
             # If the input data is already an array, let HDF5 do the conversion.
+            val = numpy.asarray(val, order='C')
+        else:
             # If it's a list or similar, don't make numpy guess a dtype for it.
-            dt = None if isinstance(val, numpy.ndarray) else self.dtype.base
-            val = numpy.asarray(val, order='C', dtype=dt)
+            val = asarray_utf8(val, self.dtype.base)
 
         # Check for array dtype compatibility and convert
         if self.dtype.subdtype is not None:
