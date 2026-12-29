@@ -252,6 +252,32 @@ def test_get_filter_many_values():
     assert got_by_id == values[:256]
 
 
+@ut.skipUnless(h5.get_config().mpi, "h5py not built with MPI support")
+class TestCollectiveMetadata(TestCase):
+
+    """
+        Feature: setting/getting collective metadata access
+    """
+
+    def test_reads(self):
+        """ collective metadata reads round-trip on each access plist """
+        for kind in (h5p.FILE_ACCESS, h5p.DATASET_ACCESS, h5p.LINK_ACCESS):
+            with self.subTest(kind=kind):
+                plist = h5p.create(kind)
+                self.assertIs(plist.get_all_coll_metadata_ops(), False)
+                for value in (True, False):
+                    plist.set_all_coll_metadata_ops(value)
+                    self.assertIs(plist.get_all_coll_metadata_ops(), value)
+
+    def test_writes(self):
+        """ collective metadata writes round-trip on a file access plist """
+        plist = h5p.create(h5p.FILE_ACCESS)
+        self.assertIs(plist.get_coll_metadata_write(), False)
+        for value in (True, False):
+            plist.set_coll_metadata_write(value)
+            self.assertIs(plist.get_coll_metadata_write(), value)
+
+
 @ut.skipUnless(h5.get_config().internal_threads,
                "HDF5 not built with internal I/O thread support")
 class TestIOThreads(TestCase):

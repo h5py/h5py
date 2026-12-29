@@ -1567,6 +1567,45 @@ cdef class PropFAID(PropInstanceID):
         """ Obsolete.
         """
         raise RuntimeError("MPI-POSIX driver is broken; removed in h5py 2.3.1")
+
+    @with_phil
+    def set_all_coll_metadata_ops(self, bint is_collective):
+        """ (BOOL is_collective)
+
+        Set whether metadata reads are collective.
+
+        When True, every operation on the file that may read metadata must be
+        called by all ranks; HDF5's behaviour is undefined otherwise.
+        """
+        H5Pset_all_coll_metadata_ops(self.id, <hbool_t>is_collective)
+
+    @with_phil
+    def get_all_coll_metadata_ops(self):
+        """ () => BOOL
+
+        Get whether metadata reads are collective.
+        """
+        cdef hbool_t is_collective = 0
+        H5Pget_all_coll_metadata_ops(self.id, &is_collective)
+        return <bint>is_collective
+
+    @with_phil
+    def set_coll_metadata_write(self, bint is_collective):
+        """ (BOOL is_collective)
+
+        Set whether metadata is written to the file collectively.
+        """
+        H5Pset_coll_metadata_write(self.id, <hbool_t>is_collective)
+
+    @with_phil
+    def get_coll_metadata_write(self):
+        """ () => BOOL
+
+        Get whether metadata is written to the file collectively.
+        """
+        cdef hbool_t is_collective = 0
+        H5Pget_coll_metadata_write(self.id, &is_collective)
+        return <bint>is_collective
     ### {{endif}}
 
     @with_phil
@@ -1745,6 +1784,26 @@ cdef class PropLAID(PropInstanceID):
     def __dealloc__(self):
         efree(self._buf)
 
+
+    ### {{if MPI}}
+    @with_phil
+    def set_all_coll_metadata_ops(self, bint is_collective):
+        """ (BOOL is_collective)
+
+        Set whether metadata reads made with this list are collective.
+        """
+        H5Pset_all_coll_metadata_ops(self.id, <hbool_t>is_collective)
+
+    @with_phil
+    def get_all_coll_metadata_ops(self):
+        """ () => BOOL
+
+        Get whether metadata reads made with this list are collective.
+        """
+        cdef hbool_t is_collective = 0
+        H5Pget_all_coll_metadata_ops(self.id, &is_collective)
+        return <bint>is_collective
+    ### {{endif}}
 
     @with_phil
     def set_nlinks(self, size_t nlinks):
@@ -2035,6 +2094,26 @@ cdef class PropDAID(PropInstanceID):
         strcpy(self._efile_prefix_buf, prefix)
 
         H5Pset_efile_prefix(self.id, self._efile_prefix_buf)
+
+    ### {{if MPI}}
+    @with_phil
+    def set_all_coll_metadata_ops(self, bint is_collective):
+        """ (BOOL is_collective)
+
+        Set whether metadata reads made with this list are collective.
+        """
+        H5Pset_all_coll_metadata_ops(self.id, <hbool_t>is_collective)
+
+    @with_phil
+    def get_all_coll_metadata_ops(self):
+        """ () => BOOL
+
+        Get whether metadata reads made with this list are collective.
+        """
+        cdef hbool_t is_collective = 0
+        H5Pget_all_coll_metadata_ops(self.id, &is_collective)
+        return <bint>is_collective
+    ### {{endif}}
 
     # === Virtual dataset functions ===========================================
     @with_phil

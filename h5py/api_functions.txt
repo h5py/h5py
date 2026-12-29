@@ -434,6 +434,10 @@ hdf5:
   # MPI functions
   MPI herr_t H5Pset_fapl_mpio(hid_t fapl_id, MPI_Comm comm, MPI_Info info)
   MPI herr_t H5Pget_fapl_mpio(hid_t fapl_id, MPI_Comm *comm, MPI_Info *info)
+  MPI herr_t H5Pset_all_coll_metadata_ops(hid_t accpl_id, hbool_t is_collective)
+  MPI herr_t H5Pget_all_coll_metadata_ops(hid_t accpl_id, hbool_t *is_collective)
+  MPI herr_t H5Pset_coll_metadata_write(hid_t fapl_id, hbool_t is_collective)
+  MPI herr_t H5Pget_coll_metadata_write(hid_t fapl_id, hbool_t *is_collective)
 
   # === H5PL - Plugin Interface ===================================================
 
