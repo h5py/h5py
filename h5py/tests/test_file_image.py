@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 import h5py
 from h5py import h5f, h5p
@@ -52,3 +53,22 @@ def test_in_memory():
     # Reuse image now that previous files are closed
     with h5py.File.in_memory(img) as f3:
         np.testing.assert_array_equal(f3['a'][:], arr)
+
+
+# Each libver in this list produces a superblock whose version 'v108' and
+# newer uses a metadata checksum, which was mishandled by H5Fget_file_image()
+# in HDF5 < 2.0.0 (HDFGroup/hdf5#1915). get_file_image() on File works around
+# the bug, so the round-trip succeeds on every version h5py supports.
+@pytest.mark.parametrize(
+    "libver", ["earliest", "v108", "v110", ("earliest", "latest")]
+)
+def test_in_memory_get_file_image_libver(libver):
+    if libver == "v110" and h5py.version.hdf5_version_tuple < (1, 10, 0):
+        pytest.skip("libver='v110' needs HDF5 >= 1.10.0")
+    arr = np.arange(10)
+    with h5py.File.in_memory(libver=libver) as f1:
+        f1["a"] = arr
+        img = f1.get_file_image()
+
+    with h5py.File.in_memory(img) as f2:
+        np.testing.assert_array_equal(f2["a"][:], arr)
