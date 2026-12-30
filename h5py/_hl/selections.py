@@ -301,10 +301,23 @@ class SimpleSelection(Selection):
         if nchunks == 1:
             yield self._id
         else:
+            if self._id.get_select_type() == h5s.SEL_HYPERSLABS:
+                start, step, hcount, block = self._id.get_regular_hyperslab()
+            else:
+                hcount = count
+                block = (1,) * rank
+
+            sel_count = tuple(hc if c == 1 else 1 for hc, c in zip(hcount, chunks, strict=True))
+            sel_step = tuple(st if c == 1 else 1 for st, c in zip(step, chunks, strict=True))
+            sel_block = tuple(b if c == 1 else 1 for b, c in zip(block, chunks, strict=True))
+
             sid = self._id.copy()
-            sid.select_hyperslab((0,)*rank, tshape, step)
+            sid.select_hyperslab((0,)*rank, sel_count, sel_step, sel_block)
             for idx in range(nchunks):
-                offset = tuple(x*y*z + s for x, y, z, s in zip(np.unravel_index(idx, chunks), tshape, step, start, strict=True))
+                offset = tuple(
+                    (x // b) * z + (x % b) + s
+                    for x, b, z, s in zip(np.unravel_index(idx, chunks), block, step, start, strict=True)
+                )
                 sid.offset_simple(offset)
                 yield sid
 
