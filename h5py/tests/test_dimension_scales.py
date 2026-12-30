@@ -115,6 +115,23 @@ class TestDimensionManager(BaseDataset):
         with self.assertRaises(IndexError):
             self.f['data'].dims[3]
 
+    def test_get_dimension_negative_index(self):
+        # negative indices count from the last dimension; data has labels z, '', x
+        dims = self.f['data'].dims
+        self.assertEqual(dims[-1], dims[2])
+        self.assertEqual(dims[-1].label, 'x')
+        self.assertEqual(dims[-3].label, 'z')
+        self.assertEqual(len(dims[-1]), len(dims[2]))
+        with self.assertRaises(IndexError):
+            dims[-4]
+
+    def test_get_dimension_non_integer(self):
+        dims = self.f['data'].dims
+        self.assertEqual(dims[np.int64(2)], dims[2])
+        for index in (1.0, slice(0, 2), 'x'):
+            with self.assertRaises(TypeError):
+                dims[index]
+
     def test_len(self):
         self.assertEqual(len(self.f['data'].dims), 3)
         self.assertEqual(len(self.f['data2'].dims), 3)
