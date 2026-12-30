@@ -447,6 +447,10 @@ class ChunkIterator:
                 self._sel = tuple(sel)
 
         self._chunk_index = []
+        # A dataset with a zero-length dimension has no chunks to iterate over.
+        self._empty = source_sel is None and 0 in self._shape
+        if self._empty:
+            return
         for dim in range(rank):
             s = self._sel[dim]
             if s.start < 0 or s.stop > self._shape[dim] or s.stop <= s.start:
@@ -460,7 +464,11 @@ class ChunkIterator:
     def __next__(self):
         rank = len(self._shape)
         slices = []
-        if rank == 0 or self._chunk_index[0] * self._layout[0] >= self._sel[0].stop:
+        if (
+            self._empty
+            or rank == 0
+            or self._chunk_index[0] * self._layout[0] >= self._sel[0].stop
+        ):
             # ran past the last chunk, end iteration
             raise StopIteration()
 
