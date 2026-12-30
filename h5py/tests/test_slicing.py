@@ -419,3 +419,35 @@ class TestMultiBlockSlice(BaseSlicing):
 
         with self.assertRaises(ValueError):
             mbslice.indices(10)
+
+    def test_broadcast_scalar(self):
+        dset = self.f.create_dataset(make_name('broadcast_scalar'), (10, 6), dtype='i4')
+        dset[MultiBlockSlice(start=1, stride=3, block=2)] = 1
+        expected = np.zeros((10, 6), dtype='i4')
+        expected[[1, 2, 4, 5, 7, 8], :] = 1
+        np.testing.assert_array_equal(dset[:], expected)
+
+    def test_broadcast_multiple_axes(self):
+        dset = self.f.create_dataset(make_name('broadcast_multiple'), (10, 12, 3), dtype='i4')
+        idx = (MultiBlockSlice(start=1, stride=3, block=2),
+               MultiBlockSlice(start=0, stride=5, count=2, block=3), 1)
+        expected = np.zeros(dset.shape, dtype='i4')
+        rows = [1, 2, 4, 5, 7, 8]
+        cols = [0, 1, 2, 5, 6, 7]
+        for values in (np.arange(6).reshape(6, 1),
+                       np.arange(6).reshape(1, 6)):
+            dset[:] = 0
+            expected[:] = 0
+            dset[idx] = values
+            expected[np.ix_(rows, cols, [1])] = np.broadcast_to(
+                values, (6, 6))[:, :, None]
+            np.testing.assert_array_equal(dset[:], expected)
+
+    def test_broadcast_write_direct(self):
+        dset = self.f.create_dataset(make_name('broadcast_direct'), (10, 6), dtype='i4')
+        values = np.arange(6, dtype='i4')
+        dset.write_direct(values, dest_sel=(
+            MultiBlockSlice(start=1, stride=3, block=2), slice(None)))
+        expected = np.zeros(dset.shape, dtype='i4')
+        expected[[1, 2, 4, 5, 7, 8], :] = values
+        np.testing.assert_array_equal(dset[:], expected)
