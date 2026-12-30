@@ -153,6 +153,15 @@ def fill_dcpl(plist, shape, dtype, chunks, compression, compression_opts,
     Undocumented and subject to change without warning.
     """
 
+    # False disables the filter, as it does for shuffle and
+    # fletcher32. It must not fall through to the checks below, where
+    # False == 0 would enable scaleoffset with 0 decimal places
+    # (rounding floats to integers). Note that 0 itself is still a
+    # real value. compression=False is already normalized to None
+    # in make_new_dset, the only caller of this function.
+    if scaleoffset is False:
+        scaleoffset = None
+
     if shape is None or shape == ():
         shapetype = 'Empty' if shape is None else 'Scalar'
         if any((chunks, compression, compression_opts, shuffle, fletcher32,

@@ -116,6 +116,12 @@ def make_new_dset(parent, shape=None, dtype=None, data=None, name=None,
     if any((compression, shuffle, fletcher32, maxshape, scaleoffset)) and chunks is False:
         raise ValueError("Chunked format required for given storage options")
 
+    if compression is False:
+        # False means no compression, e.g. when options are passed
+        # through from a config. Without this, False == 0 would be
+        # treated as gzip compression at level 0 below.
+        compression = None
+
     # Legacy
     if compression is True:
         if compression_opts is None:

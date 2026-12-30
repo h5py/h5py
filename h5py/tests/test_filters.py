@@ -83,6 +83,30 @@ def test_filter_ref_obj(writable_file):
     assert ds.compression_opts == 8
 
 
+def test_false_disables_filters(writable_file):
+    # False should disable a filter, not enable it with option 0:
+    # scaleoffset=0 would round these floats to integers, and
+    # compression=0 would enable gzip at level 0.
+    data = np.array([1.234, 5.678])
+    ds = writable_file.create_dataset(
+        make_name("array"), data=data, scaleoffset=False, compression=False
+    )
+    assert ds.scaleoffset is None
+    assert ds.compression is None
+    assert ds.chunks is None
+    np.testing.assert_array_equal(ds[...], data)
+
+    # Scalar datasets don't support filters at all, so False
+    # options should not make creating one fail either.
+    scalar = writable_file.create_dataset(
+        make_name("scalar"), data=1.234, scaleoffset=False, compression=False
+    )
+    assert scalar.scaleoffset is None
+    assert scalar.compression is None
+    assert scalar.chunks is None
+    assert scalar[()] == 1.234
+
+
 def test_filter_ref_obj_eq():
     gzip8 = h5py.filters.Gzip(level=8)
 
