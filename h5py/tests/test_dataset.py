@@ -1534,6 +1534,33 @@ class TestChunkIterator(BaseDataset):
         expected = ((slice(96,97,1),),)
         self.assertEqual(list(dset.iter_chunks(np.s_[96])), list(expected))
 
+    def test_empty_selection(self):
+        # an explicit stop of 0, or a stop before the start, selects nothing
+        dset = self.f.create_dataset(make_name(), (100,), chunks=(32,), dtype='f4')
+        for sel in (np.s_[0:0], np.s_[50:10], np.s_[-3:-3]):
+            self.assertEqual(list(dset.iter_chunks(sel)), [])
+        dset = self.f.create_dataset(make_name("2d"), (100,100), chunks=(32,64), dtype='f4')
+        self.assertEqual(list(dset.iter_chunks(np.s_[10:20, 40:40])), [])
+
+    def test_zero_length_dataset(self):
+        dset = self.f.create_dataset(
+            make_name(), (0, 100), maxshape=(None, 100), chunks=(32, 64), dtype='f4'
+        )
+        self.assertEqual(list(dset.iter_chunks()), [])
+        self.assertEqual(list(dset.iter_chunks(np.s_[:, 10:20])), [])
+
+    def test_negative_indices(self):
+        dset = self.f.create_dataset(make_name(), (100,), chunks=(32,), dtype='f4')
+        expected = [(slice(96, 100, 1),)]
+        self.assertEqual(list(dset.iter_chunks(np.s_[-4:])), expected)
+        expected = [(slice(99, 100, 1),)]
+        self.assertEqual(list(dset.iter_chunks(np.s_[-1])), expected)
+        expected = [(slice(0, 32, 1),), (slice(32, 64, 1),), (slice(64, 96, 1),), (slice(96, 98, 1),)]
+        self.assertEqual(list(dset.iter_chunks(np.s_[:-2])), expected)
+        for sel in (-101, 100, np.s_[-101:], np.s_[:101]):
+            with self.assertRaises(ValueError):
+                dset.iter_chunks(sel)
+
     def test_2d(self):
         dset = self.f.create_dataset(make_name(), (100,100), chunks=(32,64), dtype='f4')
         expected = (

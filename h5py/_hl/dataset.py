@@ -431,14 +431,23 @@ class ChunkIterator:
                 start: int | None
                 stop: int | None
                 step: int | None
+                length = self._shape[dim]
                 match s:
                     case int():
-                        start = s
-                        stop = s + 1
+                        start = s + length if s < 0 else s
+                        if not 0 <= start < length:
+                            raise ValueError("Invalid selection - selection region must be within dataset space")
+                        stop = start + 1
                         step = None
                     case slice():
-                        start = s.start or 0
-                        stop = s.stop or self._shape[dim]
+                        # None means the edge of the dataset, but 0 is an index like any other
+                        start = 0 if s.start is None else s.start
+                        stop = length if s.stop is None else s.stop
+                        # negative indices count from the end, as in NumPy
+                        if start < 0:
+                            start += length
+                        if stop < 0:
+                            stop += length
                         step = s.step
                     case _:
                         # TODO: use typing.assert_never when Python 3.10 is dropped
@@ -447,10 +456,14 @@ class ChunkIterator:
                 self._sel = tuple(sel)
 
         self._chunk_index = []
+        # an empty selection, or a dataset with a zero-length dimension, has no chunks to visit
+        self._empty = False
         for dim in range(rank):
             s = self._sel[dim]
-            if s.start < 0 or s.stop > self._shape[dim] or s.stop <= s.start:
+            if s.start < 0 or s.stop > self._shape[dim]:
                 raise ValueError("Invalid selection - selection region must be within dataset space")
+            if s.stop <= s.start:
+                self._empty = True
             index = s.start // self._layout[dim]
             self._chunk_index.append(index)
 
@@ -460,7 +473,7 @@ class ChunkIterator:
     def __next__(self):
         rank = len(self._shape)
         slices = []
-        if rank == 0 or self._chunk_index[0] * self._layout[0] >= self._sel[0].stop:
+        if rank == 0 or self._empty or self._chunk_index[0] * self._layout[0] >= self._sel[0].stop:
             # ran past the last chunk, end iteration
             raise StopIteration()
 
