@@ -297,8 +297,11 @@ class AbstractView(ABC):
                 "but memory allocation cannot be avoided on read"
             )
 
-        # If self.ndim == 0, convert np.generic back to np.ndarray
-        return numpy.asarray(self[()], dtype=dtype or self.dtype)
+        # Reading a subarray field already expands its dimensions. Applying
+        # the subarray dtype again would append them a second time.
+        if dtype is None and self.dtype.subdtype is None:
+            dtype = self.dtype
+        return numpy.asarray(self[()], dtype=dtype)
 
 class AsTypeView(AbstractView):
     """Wrapper to convert data on reading from a dataset.
@@ -369,6 +372,13 @@ class FieldsView(AbstractView):
         if self.extract_field is not None:
             data = data[self.extract_field]
         return data
+
+
+def _array_dtype_with_base(dtype, base):
+    """Keep the HDF5 array dimensions when converting the element type."""
+    if dtype.subdtype is None:
+        return base
+    return numpy.dtype((_array_dtype_with_base(dtype.base, base), dtype.shape))
 
 
 def readtime_dtype(basetype, names):
@@ -1217,7 +1227,18 @@ class Dataset(HLObject):
                 f"Dataset.__array__ received {copy=} "
                 "but memory allocation cannot be avoided on read"
             )
-        arr = numpy.zeros(self.shape, dtype=self.dtype if dtype is None else dtype)
+        file_dtype = self.dtype
+        if file_dtype.subdtype is not None and self.shape is not None:
+            # The array dimensions belong to each element, not the dataspace.
+            # read_direct() would interpret them as extra selection axes.
+            if dtype is None:
+                return self[()]
+            dtype = numpy.dtype(dtype)
+            if dtype.subdtype is None:
+                dtype = _array_dtype_with_base(file_dtype, dtype)
+            return self.__getitem__((), new_dtype=dtype)
+
+        arr = numpy.zeros(self.shape, dtype=file_dtype if dtype is None else dtype)
 
         # Special case for (0,)*-shape datasets
         if self.size == 0:

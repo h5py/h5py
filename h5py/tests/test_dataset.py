@@ -2827,6 +2827,50 @@ def test_array_nd(view_getter, make_ds, writable_file):
     assert np.array(view).shape == (5, 6)
 
 
+@pytest.mark.parametrize("shape", [(), (0,), (4,), (2, 3)])
+def test_asarray_array_dtype(writable_file, shape):
+    ds = writable_file.create_dataset(make_name(), shape=shape, dtype=('>f4', (2,)))
+    expected = np.arange(ds.size * 2, dtype='>f4').reshape(shape + (2,))
+    if ds.size:
+        ds[()] = expected
+
+    result = np.asarray(ds)
+    assert result.dtype == expected.dtype
+    np.testing.assert_array_equal(result, expected)
+
+    converted = np.asarray(ds, dtype='f8')
+    assert converted.dtype == np.dtype('f8')
+    np.testing.assert_array_equal(converted, expected)
+
+    view = ds.astype(np.dtype(('f8', (2,))))
+    np.testing.assert_array_equal(np.asarray(view), view[()])
+
+
+def test_asarray_nested_array_dtype(writable_file):
+    dtype = np.dtype((np.dtype(('i4', (2,))), (3,)))
+    ds = writable_file.create_dataset(make_name(), shape=(4,), dtype=dtype)
+    converted = np.asarray(ds, dtype='f8')
+    assert converted.dtype == np.dtype('f8')
+    np.testing.assert_array_equal(converted, np.zeros((4, 3, 2)))
+
+
+@pytest.mark.parametrize("shape", [(), (0,), (4,), (2, 3)])
+def test_array_subarray_field(writable_file, shape):
+    data = np.zeros(shape, dtype=[('index', 'i4'), ('xy', 'f4', (2,))])
+    xy = data['xy']
+    xy[...] = np.arange(xy.size).reshape(xy.shape)
+    ds = writable_file.create_dataset(make_name(), data=data)
+
+    view = ds.fields('xy')
+    result = np.asarray(view)
+    assert result.dtype == xy.dtype
+    np.testing.assert_array_equal(result, xy)
+
+    converted = np.asarray(view, dtype='f8')
+    assert converted.dtype == np.dtype('f8')
+    np.testing.assert_array_equal(converted, xy)
+
+
 @view_getters
 def test_view_properties(view_getter, make_ds, writable_file):
     ds = make_ds(writable_file, shape=(5, 6))
