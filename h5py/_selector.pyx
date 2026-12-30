@@ -212,7 +212,7 @@ cdef class Selector:
                     msg = f"Fancy indexing out of range for (0-{l-1})"
                 raise IndexError(msg)
 
-            if np.any(np.diff(a) <= 0):
+            if np.any(a[1:] <= a[:-1]):
                 raise TypeError("Indexing elements must be in increasing order")
 
             array_ix = dim_ix
