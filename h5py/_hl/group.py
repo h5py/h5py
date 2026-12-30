@@ -352,11 +352,11 @@ class Group(HLObject, MutableMappingHDF5):
                 dset = self[name]
                 raise TypeError(f"Incompatible object ({dset.__class__.__name__}) already exists") from exc
 
-            if shape != dset.shape:
-                if "maxshape" not in kwds:
-                    raise TypeError("Shapes do not match (existing %s vs new %s)" % (dset.shape, shape))
-                elif kwds["maxshape"] != dset.maxshape:
+            if kwds.get("maxshape") is not None:
+                if tuple(kwds["maxshape"]) != dset.maxshape:
                     raise TypeError("Max shapes do not match (existing %s vs new %s)" % (dset.maxshape, kwds["maxshape"]))
+            elif shape != dset.shape:
+                raise TypeError("Shapes do not match (existing %s vs new %s)" % (dset.shape, shape))
 
             if exact:
                 if dtype != dset.dtype:
