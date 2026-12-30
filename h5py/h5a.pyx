@@ -298,6 +298,22 @@ def iterate(ObjectID loc not None, object func, int index=0, *,
     return vis.retval
 
 
+cdef int _check_attr_buffer(ndarray arr, hid_t space_id, TypeID mtype) except -1:
+    # check_numpy_read/check_numpy_write validate contiguity and writability,
+    # but never size.  H5Aread and H5Awrite always transfer the whole
+    # attribute, whose element count comes from the file, so a buffer which is
+    # too small for it is read or written past its end.
+    cdef hsize_t npoints = H5Sget_simple_extent_npoints(space_id)
+    cdef size_t esize = H5Tget_size(mtype.id)
+    cdef unsigned long long needed = <unsigned long long>npoints * esize
+
+    if <unsigned long long>arr.nbytes < needed:
+        raise ValueError(
+            "attribute buffer is only %d bytes, %d bytes required "
+            "(%d elements of %d bytes)"
+            % (arr.nbytes, needed, npoints, esize))
+    return 0
+
 
 # === Attribute class & methods ===============================================
 
@@ -347,7 +363,8 @@ cdef class AttrID(ObjectID):
         conversion-compatible datatype.
 
         The Numpy array must be writable and C-contiguous.  If this is not
-        the case, the read will fail with an exception.
+        the case, the read will fail with an exception.  ValueError is raised
+        if it is too small to hold the attribute.
 
         If provided, the HDF5 TypeID mtype will override the array's dtype.
         """
@@ -360,6 +377,7 @@ cdef class AttrID(ObjectID):
 
             if mtype is None:
                 mtype = py_create(arr.dtype)
+            _check_attr_buffer(arr, space_id, mtype)
 
             attr_rw(self.id, mtype.id, PyArray_DATA(arr), 1)
 
@@ -377,7 +395,8 @@ cdef class AttrID(ObjectID):
         a conversion-compatible datatype.
 
         The Numpy array must be C-contiguous.  If this is not the case,
-        the write will fail with an exception.
+        the write will fail with an exception.  ValueError is raised if it is
+        too small to fill the attribute.
         """
         cdef hid_t space_id
         space_id = 0
@@ -388,6 +407,7 @@ cdef class AttrID(ObjectID):
 
             if mtype is None:
                 mtype = py_create(arr.dtype)
+            _check_attr_buffer(arr, space_id, mtype)
 
             attr_rw(self.id, mtype.id, PyArray_DATA(arr), 0)
 
