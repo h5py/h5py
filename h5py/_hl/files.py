@@ -47,6 +47,86 @@ if hdf5_version >= (2, 0, 0):
     libver_dict_r.update({h5f.LIBVER_V200: 'v200'})
 
 
+_HDF5_SIGNATURE = b"\x89HDF\r\n\x1a\n"
+
+
+def _checksum_lookup3(data, initval=0):
+    """Jenkins' lookup3 hashlittle checksum.
+
+    Mirrors ``H5_checksum_lookup3`` in HDF5's ``H5checksum.c``, which HDF5
+    uses to checksum its metadata blocks.
+    """
+    length = len(data)
+    a = b = c = (0xDEADBEEF + length + initval) & 0xFFFFFFFF
+
+    def _rot(x, k):
+        return ((x << k) | (x >> (32 - k))) & 0xFFFFFFFF
+
+    offset = 0
+    while length > 12:
+        a = (a + data[offset] + (data[offset + 1] << 8)
+             + (data[offset + 2] << 16) + (data[offset + 3] << 24)) & 0xFFFFFFFF
+        b = (b + data[offset + 4] + (data[offset + 5] << 8)
+             + (data[offset + 6] << 16) + (data[offset + 7] << 24)) & 0xFFFFFFFF
+        c = (c + data[offset + 8] + (data[offset + 9] << 8)
+             + (data[offset + 10] << 16) + (data[offset + 11] << 24)) & 0xFFFFFFFF
+        a = (a - c) & 0xFFFFFFFF; a ^= _rot(c, 4);  c = (c + b) & 0xFFFFFFFF
+        b = (b - a) & 0xFFFFFFFF; b ^= _rot(a, 6);  a = (a + c) & 0xFFFFFFFF
+        c = (c - b) & 0xFFFFFFFF; c ^= _rot(b, 8);  b = (b + a) & 0xFFFFFFFF
+        a = (a - c) & 0xFFFFFFFF; a ^= _rot(c, 16); c = (c + b) & 0xFFFFFFFF
+        b = (b - a) & 0xFFFFFFFF; b ^= _rot(a, 19); a = (a + c) & 0xFFFFFFFF
+        c = (c - b) & 0xFFFFFFFF; c ^= _rot(b, 4);  b = (b + a) & 0xFFFFFFFF
+        length -= 12
+        offset += 12
+
+    if length == 0:
+        return c
+    if length >= 12: c = (c + (data[offset + 11] << 24)) & 0xFFFFFFFF
+    if length >= 11: c = (c + (data[offset + 10] << 16)) & 0xFFFFFFFF
+    if length >= 10: c = (c + (data[offset + 9] << 8)) & 0xFFFFFFFF
+    if length >= 9:  c = (c + data[offset + 8]) & 0xFFFFFFFF
+    if length >= 8:  b = (b + (data[offset + 7] << 24)) & 0xFFFFFFFF
+    if length >= 7:  b = (b + (data[offset + 6] << 16)) & 0xFFFFFFFF
+    if length >= 6:  b = (b + (data[offset + 5] << 8)) & 0xFFFFFFFF
+    if length >= 5:  b = (b + data[offset + 4]) & 0xFFFFFFFF
+    if length >= 4:  a = (a + (data[offset + 3] << 24)) & 0xFFFFFFFF
+    if length >= 3:  a = (a + (data[offset + 2] << 16)) & 0xFFFFFFFF
+    if length >= 2:  a = (a + (data[offset + 1] << 8)) & 0xFFFFFFFF
+    if length >= 1:  a = (a + data[offset]) & 0xFFFFFFFF
+
+    c ^= b; c = (c - _rot(b, 14)) & 0xFFFFFFFF
+    a ^= c; a = (a - _rot(c, 11)) & 0xFFFFFFFF
+    b ^= a; b = (b - _rot(a, 25)) & 0xFFFFFFFF
+    c ^= b; c = (c - _rot(b, 16)) & 0xFFFFFFFF
+    a ^= c; a = (a - _rot(c, 4)) & 0xFFFFFFFF
+    b ^= a; b = (b - _rot(a, 14)) & 0xFFFFFFFF
+    c ^= b; c = (c - _rot(b, 24)) & 0xFFFFFFFF
+    return c
+
+
+def _repair_file_image_superblock(image):
+    """Recompute a version 2 or 3 superblock's checksum in a file image.
+
+    Works around an HDF5 bug in which ``H5Fget_file_image()`` clears the
+    file-status flags in the superblock without recomputing the metadata
+    checksum, so the returned image cannot be reopened and fails with
+    ``incorrect metadata checksum after all read attempts``. Superblock
+    versions 0 and 1 have no checksum field and are left alone. This is
+    harmless on HDF5 versions where the checksum is already correct: the
+    recomputed value matches, and the image is unchanged.
+
+    HDF5 issue:  https://github.com/HDFGroup/hdf5/issues/1915
+    Upstream fix (released in HDF5 2.0.0):
+                 https://github.com/HDFGroup/hdf5/pull/5489
+    """
+    if len(image) < 48 or not image.startswith(_HDF5_SIGNATURE):
+        return image
+    if image[8] < 2:
+        return image
+    checksum = _checksum_lookup3(memoryview(image)[:44])
+    return image[:44] + checksum.to_bytes(4, "little") + image[48:]
+
+
 def _set_fapl_mpio(plist, **kwargs):
     """Set file access property list for mpio driver"""
     if not mpi:
@@ -602,6 +682,14 @@ class File(Group):
 
         Other keyword arguments are like File(), although name, mode,
         driver and locking can't be passed.
+
+        To get the contents back out, call :meth:`get_file_image` on the
+        returned ``File``. Calling ``f.id.get_file_image()`` directly on the
+        underlying :class:`~h5py.h5f.FileID` returns the raw HDF5 image and
+        may produce an unreadable copy when ``libver`` selects a superblock
+        of version 2 or newer (HDF5 < 2.0.0 does not recompute the superblock
+        checksum before returning the image, upstream
+        `issue 1915 <https://github.com/HDFGroup/hdf5/issues/1915>`_).
         """
         for k in ('driver', 'locking', 'backing_store'):
             if k in kwargs:
@@ -653,6 +741,22 @@ class File(Group):
         """
         with phil:
             h5f.flush(self.id)
+
+    def get_file_image(self):
+        """Return the file's contents as bytes.
+
+        The file is flushed first, and the result can be passed back to
+        :meth:`in_memory` to reopen it. On HDF5 < 2.0.0, where
+        ``H5Fget_file_image()`` leaves the superblock checksum stale when
+        the superblock is version 2 or newer (upstream
+        `issue 1915 <https://github.com/HDFGroup/hdf5/issues/1915>`_,
+        fixed in HDF5 2.0.0), this method recomputes the checksum so the
+        image is a valid HDF5 file. No-op on fixed HDF5 versions.
+        """
+        with phil:
+            h5f.flush(self.id)
+            image = self.id.get_file_image()
+        return _repair_file_image_superblock(image)
 
     @with_phil
     def __enter__(self):
