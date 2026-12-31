@@ -20,6 +20,13 @@ Each Group or Dataset has a small proxy object attached to it, at
 The ``.attrs`` proxy objects are of class :class:`AttributeManager`, below.
 This class supports a dictionary-style interface.
 
+.. warning::
+
+   Dimension scale attributes ``DIMENSION_LIST`` and ``REFERENCE_LIST`` contain
+   dataset references. Copying these attributes between files does not reliably
+   recreate the relationships. Instead, recreate them using the
+   :ref:`dimension scales <dimension_scales>` API.
+
 By default, attributes are iterated in alphanumeric order.  However,
 if group or dataset is created with ``track_order=True``, the
 attribute insertion order is remembered (tracked) in HDF5 file, and
