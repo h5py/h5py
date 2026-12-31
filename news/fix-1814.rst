@@ -1,0 +1,5 @@
+Bug fixes
+---------
+
+* Fix :meth:`~.AttributeManager.modify` for attributes with an HDF5 array datatype.
+  Updating an existing attribute preserves its stored datatype and dataspace shape.

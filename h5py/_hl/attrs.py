@@ -226,16 +226,35 @@ class AttributeManager(base.MutableMappingHDF5, base.CommonStateObject):
                 if is_empty_dataspace(attr):
                     raise OSError("Empty attributes can't be modified")
 
+                shape = attr.shape
+                file_type = attr.get_type()
+                array_shapes = []
+
+                # NumPy represents HDF5 array types as extra axes.
+                while isinstance(file_type, h5t.TypeArrayID):
+                    array_shape = file_type.get_array_dims()
+                    array_shapes.append(array_shape)
+                    shape += array_shape
+                    file_type = file_type.get_super()
+
                 # If the input data is already an array, let HDF5 do the conversion.
                 # If it's a list or similar, don't make numpy guess a dtype for it.
-                dt = None if isinstance(value, numpy.ndarray) else attr.dtype
+                dt = None if isinstance(value, numpy.ndarray) else file_type.dtype
                 value = numpy.asarray(value, order='C', dtype=dt)
 
-                # Allow the case of () <-> (1,)
-                if (value.shape != attr.shape) and not \
-                   (value.size == 1 and product(attr.shape) == 1):
+                # Allow the case of () <-> (1,) for ordinary attributes.
+                if value.shape != shape and not (
+                    not array_shapes and value.size == 1 and product(shape) == 1
+                ):
                     raise TypeError("Shape of data is incompatible with existing attribute")
-                attr.write(value)
+
+                # Describe the contiguous buffer using the stored array layout.
+                mtype = None
+                if array_shapes:
+                    mtype = h5t.py_create(value.dtype)
+                    for array_shape in reversed(array_shapes):
+                        mtype = h5t.array_create(mtype, array_shape)
+                attr.write(value, mtype=mtype)
 
     @with_phil
     def __len__(self):
