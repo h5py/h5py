@@ -1050,6 +1050,13 @@ class Dataset(HLObject):
 
             val = numpy.asarray(val, dtype=dtype.base, order='C')
             if cast_compound:
+                if dtype.shape:
+                    valshp = val.shape[-len(dtype.shape):]
+                    if valshp != dtype.shape:
+                        raise TypeError(
+                            "When writing to array types, last N dimensions have to match (got %s, but should be %s)"
+                            % (valshp, dtype.shape)
+                        )
                 cast_dtype = numpy.dtype([(names[0], dtype)])
                 cast_shape = val.shape[:len(val.shape) - len(dtype.shape)]
                 if dtype.base.kind == 'O':
@@ -1059,6 +1066,8 @@ class Dataset(HLObject):
                     tmp[names[0]] = val
                     val = tmp
                 else:
+                    if dtype.shape:
+                        val = val.reshape(cast_shape + (product(dtype.shape),))
                     val = val.view(cast_dtype).reshape(cast_shape)
         elif (self.dtype.kind == 'S'
               and (h5t.check_string_dtype(self.dtype).encoding == 'utf-8')

@@ -1995,6 +1995,65 @@ class TestCompound(BaseDataset):
                               np.array([b'same'] * 3, dtype=object))
         self.assertArrayEqual(outdata['a_float'], np.array([1.0, 2.0, 3.0]))
 
+    def test_assign_subarray_field(self):
+        """ Multi-dimensional subarray fields can be written directly (issue 645)"""
+        dt = np.dtype([
+            ('mat', np.float32, (5, 6)),
+            ('count', np.int32),
+            ('cube', np.float64, (2, 3, 4)),
+        ])
+        ds = self.f.create_dataset(make_name(), (6,), dtype=dt)
+        counts = np.arange(10, 16, dtype=np.int32)
+        ds['count'] = counts
+
+        # Single-element write (both index orders)
+        row1 = np.arange(30, dtype=np.float32).reshape(5, 6)
+        ds[1, 'mat'] = row1
+        ds['mat', 2] = row1 * 2
+        self.assertArrayEqual(ds[1, 'mat'], row1)
+        self.assertArrayEqual(ds[2, 'mat'], row1 * 2)
+        self.assertArrayEqual(ds[0, 'mat'], np.zeros((5, 6), dtype=np.float32))
+        self.assertArrayEqual(ds['count'], counts)
+
+        # Full-field write for 2D and 3D subarrays (including non-contiguous source)
+        full_mat = np.asfortranarray(np.arange(180, dtype=np.float32).reshape(6, 5, 6))
+        full_cube = np.arange(144, dtype=np.float64).reshape(6, 2, 3, 4)
+        ds['mat'] = full_mat
+        ds['cube'] = full_cube
+        self.assertArrayEqual(ds['mat'], full_mat)
+        self.assertArrayEqual(ds['cube'], full_cube)
+        self.assertArrayEqual(ds['count'], counts)
+
+        # Broadcast a single subarray over a slice and over the whole dataset
+        bcast = np.full((5, 6), 3.5, dtype=np.float32)
+        ds[2:5, 'mat'] = row1
+        self.assertArrayEqual(ds[2:5, 'mat'], np.broadcast_to(row1, (3, 5, 6)))
+        ds['mat'] = bcast
+        self.assertArrayEqual(ds['mat'], np.broadcast_to(bcast, (6, 5, 6)))
+
+        # Fancy-indexed write and 0-length / 0-D compound datasets
+        ds[[0, 5], 'mat'] = np.stack([row1 + 10, row1 + 20])
+        self.assertArrayEqual(ds[0, 'mat'], row1 + 10)
+        self.assertArrayEqual(ds[5, 'mat'], row1 + 20)
+
+        ds_empty = self.f.create_dataset(make_name('empty'), (0,), dtype=dt)
+        ds_empty['mat'] = np.empty((0, 5, 6), dtype=np.float32)
+        self.assertEqual(ds_empty['mat'].shape, (0, 5, 6))
+
+        ds_scalar = self.f.create_dataset(make_name('scalar'), (), dtype=dt)
+        ds_scalar['mat'] = row1
+        self.assertArrayEqual(ds_scalar['mat'], row1)
+
+        # Mismatched trailing dimensions (including flattened 1D of matching byte size) raise TypeError
+        for bad in (
+            np.ones((6, 6, 5), dtype=np.float32),
+            np.ones((30,), dtype=np.float32),
+            np.ones((6, 30), dtype=np.float32),
+            7.0,
+        ):
+            with pytest.raises(TypeError, match="last N dimensions have to match"):
+                ds['mat'] = bad
+
     def test_fields(self):
         dt = np.dtype([
             ('x', np.float64),
