@@ -20,7 +20,7 @@ imagesize==2.0.1
     # via sphinx
 jinja2==3.1.6
     # via sphinx
-markupsafe==3.0.3
+markupsafe==3.0.4
     # via jinja2
 packaging==26.3
     # via sphinx
@@ -44,7 +44,7 @@ sphinx==8.2.3 ; python_full_version >= '3.11'
     #   h5py (pyproject.toml:docs)
     #   sphinx-rtd-theme
     #   sphinxcontrib-jquery
-sphinx-rtd-theme==3.1.0
+sphinx-rtd-theme==3.1.1
     # via h5py (pyproject.toml:docs)
 sphinxcontrib-applehelp==2.0.0
     # via sphinx
@@ -62,5 +62,5 @@ sphinxcontrib-serializinghtml==2.0.0
     # via sphinx
 tomli==2.4.0 ; python_full_version < '3.11'
     # via sphinx
-urllib3==2.8.0
+urllib3==2.8.1
     # via requests
